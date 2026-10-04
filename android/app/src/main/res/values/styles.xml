@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nền sáng nhẹ khớp --bg của CSS để không có nháy trắng lúc khởi động. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#0e7fb0</item>
+        <item name="android:windowBackground">#eef6fa</item>
+        <item name="android:navigationBarColor">#eef6fa</item>
+        <item name="android:statusBarColor">#eef6fa</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowDisablePreview">false</item>
+        <!-- Nền WebView trong suốt để khớp nền CSS -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+</resources>

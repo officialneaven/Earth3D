@@ -1,0 +1,223 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Earth3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1">
+<meta name="theme-color" content="#07121b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+
+<!-- ================= quả địa cầu + nhãn ================= -->
+<div id="stage"></div>
+<div id="labels" aria-hidden="true"></div>
+<div id="geoTags"></div>
+
+<!-- ================= thanh công cụ dưới (icon) ================= -->
+<nav id="dock" role="toolbar" aria-label="Công cụ">
+  <button class="dbtn" id="btnRandom" aria-label="Ngẫu nhiên" title="Ngẫu nhiên (R)">
+    <svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.2l-2.3 3.2-1.5-2.1L13.5 6H17V3zM3 7h4.5l1.6 2.2-1.5 2.1L5.9 9H3V7zm14 10v-3h-2.2l-2.3-3.2-1.5 2.1L13.5 17H17v-3l4 4-4 4v-3z"/></svg>
+  </button>
+
+  <button class="dbtn" id="btnLayers" aria-label="Lớp hiển thị" title="Lớp hiển thị (Y)" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zm0 7.2L4.2 6 12 1.8 19.8 6 12 10.2zM3 12l9 5 9-5-2.4-1.3L12 14.4 5.4 10.7 3 12zm0 5l9 5 9-5-2.4-1.3L12 19.4 5.4 15.7 3 17z"/></svg>
+  </button>
+
+  <button class="dbtn" id="btnLegend" aria-label="Chú giải" title="Chú giải (L)" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 2.2l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6L6.8 9l3.6-.5L12 5.2z"/></svg>
+  </button>
+
+  <button class="dbtn" id="btnSpace" aria-label="Chế độ không gian" title="Chế độ không gian" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M12 2l2.6 7.2L21 12l-6.4 2.8L12 22l-2.6-7.2L3 12l6.4-2.8L12 2z"/></svg>
+  </button>
+
+  <button class="dbtn" id="btnQuiz" aria-label="Hỏi đáp" title="Hỏi đáp (Q)">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm.9 15.4h-1.8v-1.9h1.8v1.9zm2-7.3c-.7.6-.9.9-.9 1.8h-1.8v-.4c0-1 .4-1.6 1.2-2.3.7-.6.9-.9.9-1.4 0-.7-.5-1.1-1.2-1.1s-1.3.5-1.3 1.3H8.4c0-1.9 1.5-3.2 3.4-3.2 1.9 0 3.3 1.2 3.3 3 0 1.2-.5 1.8-1.2 2.4z"/></svg>
+  </button>
+
+  <button class="dbtn" id="btnReset" aria-label="Về góc nhìn đầu" title="Về đầu (H)">
+    <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 109 9h-2.2A6.8 6.8 0 1112 5.2V8l4.5-3.5L12 1v2z"/><circle cx="12" cy="12" r="2.2"/></svg>
+  </button>
+</nav>
+
+<!-- ================= ô tìm kiếm ================= -->
+<div id="searchWrap">
+  <svg class="sicon" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 015.9 12.1l4.3 4.3-1.4 1.4-4.3-4.3A7.5 7.5 0 1110.5 3zm0 2a5.5 5.5 0 100 11 5.5 5.5 0 000-11z"/></svg>
+  <input id="search" type="search" placeholder="Tìm nước…"
+         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+         role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="results">
+  <button id="clear" class="icobtn" aria-label="Xoá tìm kiếm">
+    <svg viewBox="0 0 24 24"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z" transform="translate(1.4 0)"/></svg>
+  </button>
+  <div id="results" role="listbox"></div>
+</div>
+<!-- ================= thẻ nước (góc trái) ================= -->
+<section id="card" aria-live="polite">
+  <div class="chead">
+    <span id="cFlag" class="cflag">🌍</span>
+    <span class="cmeta">
+      <b id="cName">—</b>
+      <i id="cSub"></i>
+    </span>
+  </div>
+  <div class="cstats">
+    <div><em>Diện tích</em><b id="cArea">—</b></div>
+    <div><em>Dân số</em><b id="cPop">—</b></div>
+    <div><em>Thủ đô</em><b id="cCap">—</b></div>
+  </div>
+  <div class="cacts">
+    <button id="btnDetail" class="pill"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/></svg>Chi tiết</button>
+    <button id="btnSpeak" class="pill"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>Nghe</button>
+  </div>
+</section>
+
+<!-- ================= bảng lớp hiển thị ================= -->
+<div id="layers" class="layers" role="dialog" aria-label="Lớp hiển thị">
+  <div class="sw"><label for="swWater"><span>Biển</span></label><input type="checkbox" id="swWater" class="swi"></div>
+  <div class="sw"><label for="swRelief"><span>Nổi đất</span></label><input type="checkbox" id="swRelief" class="swi"></div>
+  <div class="sw"><label for="swAtmo"><span>Quầng khí</span></label><input type="checkbox" id="swAtmo" class="swi"></div>
+  <div class="sw"><label for="swGeo"><span>Xích đạo</span></label><input type="checkbox" id="swGeo" class="swi"></div>
+  <div class="sw"><label for="swGrid"><span>Lưới 30°</span></label><input type="checkbox" id="swGrid" class="swi"></div>
+  <div class="sw"><label for="swLabels"><span>Tên nước</span></label><input type="checkbox" id="swLabels" class="swi"></div>
+  <div class="sw"><label for="swFocus"><span>Tập trung</span></label><input type="checkbox" id="swFocus" class="swi"></div>
+  <div class="sw"><label for="swSpin"><span>Tự xoay</span></label><input type="checkbox" id="swSpin" class="swi"></div>
+</div>
+
+<!-- ================= chú giải ================= -->
+<div id="legend" class="legend" role="dialog" aria-label="Chú giải màu">
+  <div id="lgList"></div>
+</div>
+
+<!-- ================= gợi ý mở đầu ================= -->
+<div id="hint" aria-hidden="true">
+  <svg viewBox="0 0 24 24"><path d="M9 5.5a1.5 1.5 0 013 0v6a1.5 1.5 0 01-3 0v-6zm0 8.5a1.5 1.5 0 013 0 1.5 1.5 0 01-3 0zM12 2a10 10 0 00-8 16l1.4-1.4a8 8 0 1113.2 0L20 18A10 10 0 0012 2z"/></svg>
+  <span>Kéo để xoay · 2 ngón để phóng · Chạm nước để xem</span>
+</div>
+<!-- ================= tấm chi tiết (trượt từ phải) ================= -->
+<aside id="sheet" aria-hidden="true">
+  <div class="sgrip"></div>
+  <header class="shead">
+    <span id="sFlag" class="sflag">🌍</span>
+    <span class="smeta">
+      <b id="sName">—</b>
+      <i id="sOff"></i>
+    </span>
+    <button id="closeSheet" class="icobtn close" aria-label="Đóng">
+      <svg viewBox="0 0 24 24"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
+    </button>
+  </header>
+
+  <div class="kpis">
+    <div><em>Diện tích</em><b id="area">—</b><i id="arank"></i></div>
+    <div><em>Dân số</em><b id="pop">—</b><i id="prank"></i></div>
+    <div><em>GDP</em><b id="gdp">—</b><i id="grank"></i></div>
+    <div><em>GDP/người</em><b id="gdppc">—</b><i id="gyear"></i></div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-t="tong" role="tab">Tổng quan</button>
+    <button class="tab" data-t="dia" role="tab">Địa lý</button>
+    <button class="tab" data-t="kinh" role="tab">Kinh tế</button>
+    <button class="tab" data-t="xa" role="tab">Xã hội</button>
+  </nav>
+
+  <div class="panels">
+    <div class="panel active" id="p-tong" role="tabpanel">
+      <dl class="rows">
+        <dt>Thủ đô</dt><dd id="vCapital">—</dd>
+        <dt>Châu lục</dt><dd id="vContinent">—</dd>
+        <dt>Khu vực</dt><dd id="vRegion">—</dd>
+        <dt>Mã ISO</dt><dd id="vIso">—</dd>
+        <dt>Tiền tệ</dt><dd id="vCurrency">—</dd>
+        <dt>Ngôn ngữ</dt><dd id="vLang">—</dd>
+      </dl>
+    </div>
+    <div class="panel" id="p-dia" role="tabpanel">
+      <dl class="rows">
+        <dt>Mật độ</dt><dd id="vDensity">—</dd>
+        <dt>Láng giềng</dt><dd id="vNeighbors">—</dd>
+        <dt>Giáp biển</dt><dd id="vIsland">—</dd>
+        <dt>Qua xích đạo</dt><dd id="vCross">—</dd>
+        <dt>Cách xích đạo</dt><dd id="vEqDist">—</dd>
+        <dt>Bán cầu</dt><dd id="vHemi">—</dd>
+        <dt>Toạ độ</dt><dd id="vCoords">—</dd>
+        <dt>Tên miền</dt><dd id="vTld">—</dd>
+        <dt>Mã điện thoại</dt><dd id="vCalling">—</dd>
+        <dt>Nước láng giềng</dt><dd id="vBorders">—</dd>
+      </dl>
+    </div>
+    <div class="panel" id="p-kinh" role="tabpanel">
+      <dl class="rows">
+        <dt>Hạng GDP</dt><dd id="vGgr">—</dd>
+        <dt>Sản phẩm</dt><dd id="vGshare">—</dd>
+        <dt>Hạng dân số</dt><dd id="vPgr">—</dd>
+        <dt>Dân cố</dt><dd id="vPshare">—</dd>
+        <dt>Hạng diện tích</dt><dd id="vAgr">—</dd>
+        <dt>Tỉ trọng đất</dt><dd id="vAshare">—</dd>
+        <dt>Tăng trưởng</dt><dd id="vGrowth">—</dd>
+      </dl>
+    </div>
+    <div class="panel" id="p-xa" role="tabpanel">
+        <dt>Tuổi thọ</dt><dd id="vLife">—</dd>
+        <dt>Đô thị hoá</dt><dd id="vUrban">—</dd>
+        <dt>Rừng</dt><dd id="vForest">—</dd>
+        <dt>Tên dân</dt><dd id="vDemonym">—</dd>
+      </dl>
+    </div>
+  </div>
+</aside>
+
+<!-- ================= chế độ hỏi đáp ================= -->
+<div id="quiz" class="quiz" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Hỏi đáp">
+  <header class="qhead">
+    <b data-q="score" class="qscore"></b>
+    <button class="icobtn" data-close aria-label="Đóng hỏi đáp">
+      <svg viewBox="0 0 24 24"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
+    </button>
+  </header>
+
+  <div class="qstage" data-q="stage">
+    <p class="qstem" data-q="stem"></p>
+    <div class="qstim" data-q="stim" hidden>
+      <span class="qstimIcon" data-q="stimIcon"></span>
+      <span class="qstimCap" data-q="stimCap"></span>
+    </div>
+    <div class="qopts" data-q="opts"></div>
+    <p class="qmsg" data-q="msg"></p>
+  </div>
+
+  <div class="qdone" data-q="done" hidden></div>
+
+  <button class="qnext" data-q="next" disabled>Câu sau</button>
+</div>
+
+<!-- ================= đang tải / lỗi ================= -->
+<div id="loading" class="loading">
+  <div class="lspin"></div>
+  <b>Đang tải…</b>
+</div>
+
+<div id="error" class="error" hidden>
+  <div class="ebox">
+    <svg viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm0 6l6.5 11h-13L12 8zm-1 4v4h2v-4h-2zm0 5v2h2v-2h-2z"/></svg>
+    <b>Không khởi động được</b>
+    <p id="errorMsg"></p>
+    <button class="pill" onclick="location.reload()">Thử lại</button>
+  </div>
+</div>
+
+<!-- TopoJSON là bản UMD: phải nạp bằng <script> cổng để tạo global `topojson`.
+     Script cổng chạy ngay khi parse, còn script module bị defer nên luôn chạy sau. -->
+<script src="vendor/topojson-client.min.js"></script>
+<script type="module">
+  import './src/ui.js';
+</script>
+</body>
+</html>
+</body>

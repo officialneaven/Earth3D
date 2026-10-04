@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon thích ứng: launcher Android 8+ tự bo + phóng theo hình dạng máy.
+     Phần nội dung nằm trong vùng an toàn 66% để không bị cắt khi bo tròn. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

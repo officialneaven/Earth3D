@@ -1,0 +1,36 @@
+# --- Node / công cụ phát triển ---
+node_modules/
+package-lock.json
+npm-debug.log*
+
+# --- Kết quả kiểm thử ---
+.shots/
+*.tmp.mjs
+
+# --- Android ---
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# --- Hệ điều hành ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Bản gốc cũ ---
+earth_v1_0.html
+
+# --- Tạm sinh từ các phiên khảo sát trước (không thuộc dự án) ---
+3D-Earth/
+_shot_*.png
+_crop_*.png
+_resp.js
+halo.png
+space.jpg

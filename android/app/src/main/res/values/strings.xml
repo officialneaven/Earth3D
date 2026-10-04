@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Earth3D</string>
+    <!-- Nền icon launcher khớp --bg tối của icon.svg -->
+    <color name="ic_launcher_background">#07121B</color>
+</resources>
