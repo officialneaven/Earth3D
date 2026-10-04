@@ -1,4 +1,4 @@
-/* ============================================================================
+﻿/* ============================================================================
    Earth3D — hệ thiết kế
    Thiết bị chính: OPPO Find N5 ở tư thế NGANG (landscape).
    Nguyên tắc:
@@ -525,5 +525,4 @@ svg{display:block;fill:currentColor}
 @media print{
   #stage,#labels,#geoTags,#dock,#searchWrap,#card,#sheet,#quiz,
   .layers,.legend,#hint,#loading,#error{display:none!important}
-}
 }
