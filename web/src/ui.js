@@ -1,7 +1,7 @@
-﻿/* ============================================================================
+/* ============================================================================
    ui.js — nối DOM với globe, tìm kiếm, tấm chi tiết và các công tắc.
    Giao diện ưu tiên ICON: mọi nút đều là icon, chữ chỉ xuất hiện khi cần
-   (nhãn nước, số liệu, tab). Thiết kế cho tư thế NGANG của OPPO Find N5.
+   (nhãn nước, số liệu, tab). Thiết kế COSMIC EXPLORATION cho OPPO Find N5 ngang.
    ========================================================================== */
 import {
   db, loadAll, viCountryName, viRegionName, continentName, flagEmoji, WORLD_LAND,
@@ -11,6 +11,7 @@ import { createLabels } from './labels.js';
 import { createQuiz } from './quiz.js';
 import { LEGEND_VI, contStart, palette } from './palette.js';
 import { llv } from './geo.js';
+import { initCosmicBackground, showSelectionRing, staggerEntrance, hideAllPanels } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
 const nf = new Intl.NumberFormat('vi-VN');
@@ -63,10 +64,23 @@ export async function boot() {
     return;
   }
 
+  /* ---------- Khởi tạo cosmic background ---------- */
+  const cosmic = initCosmicBackground();
+
   /* ---------- globe + nhãn ---------- */
   const globe = createGlobe({
     stage: $('stage'),
-    onSelect: (m) => { renderCard(m); renderSheet(m); labels.clear(); },
+    onSelect: (m, f) => {
+      renderCard(m);
+      renderSheet(m);
+      labels.clear();
+      // Selection ripple effect at click position
+      // f is the feature; we need screen coords. Use globe.project with anchor.
+      if (m?.latlng?.length) {
+        const proj = globe.project(m.latlng[0], m.latlng[1], globe.labelRadius(true));
+        if (proj) showSelectionRing(proj.x, proj.y);
+      }
+    },
   });
   const labels = createLabels({ host: $('labels'), globe });
 
@@ -82,13 +96,16 @@ export async function boot() {
 
   buildLegend();
   loading.hidden = true;
-  $('hint').classList.add('fade');
+
+  // Staggered entrance for panels
+  staggerEntrance(['card', 'layers', 'legend', 'sheet']);
 
   // Nhãn được vẽ lại mỗi khung hình; chỉ chạy khi thật sự có thay đổi.
   let lastDirty = true;
   globe.onFrame = () => {
     if (globe.state.dirty || lastDirty) { labels.update(); lastDirty = false; }
   };
+
 /* ---------- chú giải màu châu lục ---------- */
   function buildLegend() {
     $('lgList').innerHTML = Object.keys(LEGEND_VI).map(reg => {
@@ -294,13 +311,9 @@ export async function boot() {
   /* ---------- nút công cụ ---------- */
   const togglePanel = (panel, btn) => {
     const on = panel.classList.contains('show');
-    closeAllPanels();
+    hideAllPanels();
     if (!on) { panel.classList.add('show'); btn.classList.add('on'); }
   };
-  function closeAllPanels() {
-    for (const p of document.querySelectorAll('.layers,.legend')) p.classList.remove('show');
-    for (const b of document.querySelectorAll('#btnLayers,#btnLegend')) b.classList.remove('on');
-  }
   $('btnLayers').onclick = () => togglePanel($('layers'), $('btnLayers'));
   $('btnLegend').onclick = () => togglePanel($('legend'), $('btnLegend'));
 
@@ -311,7 +324,7 @@ export async function boot() {
     renderSheet(null);
     labels.clear();
   };
-  $('btnQuiz').onclick = () => { closeAllPanels(); quiz.toggle(); };
+  $('btnQuiz').onclick = () => { hideAllPanels(); quiz.toggle(); };
   $('btnDetail').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) renderSheet(m);
@@ -324,7 +337,7 @@ export async function boot() {
 
   // Chạm ra ngoài thì đóng mọi bảng bật lên.
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.layers,.legend,#btnLayers,#btnLegend')) closeAllPanels();
+    if (!e.target.closest('.layers,.legend,#btnLayers,#btnLegend')) hideAllPanels();
   });
 
   function randomCountry() {
@@ -335,12 +348,20 @@ export async function boot() {
   }
 
   /** Đọc tên bằng tiếng Việt. Bọc try vì một số thiết bị không có TTS. */
+  /** Đọc tên bằng tiếng Việt. Tối đa volume, ưu tiên giọng có âm lượng cao. */
   function speak(text) {
     try {
       if (!('speechSynthesis' in window) || !text) return;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'vi-VN'; u.rate = .95; u.pitch = 1;
+      u.lang = 'vi-VN'; u.rate = .95; u.pitch = 1; u.volume = 1; // âm lượng tối đa
+      // Ưu tiên giọng tiếng Việt có sẵn trên thiết bị (Android/iOS).
+      const voices = window.speechSynthesis.getVoices().filter(v => v.lang.startsWith('vi'));
+      if (voices.length) u.voice = voices[0];
+      else {
+        const anyVi = window.speechSynthesis.getVoices().find(v => /vi-?VN/i.test(v.lang));
+        if (anyVi) u.voice = anyVi;
+      }
       window.speechSynthesis.speak(u);
     } catch (e) { console.warn('speech', e); }
   }
@@ -413,7 +434,7 @@ export async function boot() {
     else if (k === 'l') $('btnLegend').click();
     else if (k === 'y') $('btnLayers').click();
     else if (k === 'q') quiz.toggle();
-else if (k === 'escape') { closeAllPanels(); closeResults(); }
+    else if (k === 'escape') { hideAllPanels(); closeResults(); }
   });
 
   /* ---------- nút về góc nhìn đầu (Android) ---------- */
