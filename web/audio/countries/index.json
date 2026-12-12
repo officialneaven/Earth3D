@@ -2,15 +2,25 @@
   "schemaVersion": 1,
   "locale": "vi-VN",
   "files": {
+    "ABW": "ABW.mp3",
     "AFG": "AFG.mp3",
-    "ALA": "ALA.mp3",
-    "ALB": "ALB.mp3",
-    "DZA": "DZA.mp3",
-    "ASM": "ASM.mp3",
-    "AND": "AND.mp3",
     "AGO": "AGO.mp3",
     "AIA": "AIA.mp3",
+    "ALA": "ALA.mp3",
+    "ALB": "ALB.mp3",
+    "AND": "AND.mp3",
+    "ARG": "ARG.mp3",
+    "ARM": "ARM.mp3",
+    "ASM": "ASM.mp3",
     "ATA": "ATA.mp3",
-    "ATG": "ATG.mp3"
+    "ATG": "ATG.mp3",
+    "AUS": "AUS.mp3",
+    "AUT": "AUT.mp3",
+    "AZE": "AZE.mp3",
+    "BGD": "BGD.mp3",
+    "BHR": "BHR.mp3",
+    "BHS": "BHS.mp3",
+    "BRB": "BRB.mp3",
+    "DZA": "DZA.mp3"
   }
 }

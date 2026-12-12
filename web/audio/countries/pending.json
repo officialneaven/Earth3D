@@ -1,55 +1,5 @@
 [
   {
-    "iso3": "ARG",
-    "iso2": "AR",
-    "name": "Argentina"
-  },
-  {
-    "iso3": "ARM",
-    "iso2": "AM",
-    "name": "Armenia"
-  },
-  {
-    "iso3": "ABW",
-    "iso2": "AW",
-    "name": "Aruba"
-  },
-  {
-    "iso3": "AUS",
-    "iso2": "AU",
-    "name": "Úc"
-  },
-  {
-    "iso3": "AUT",
-    "iso2": "AT",
-    "name": "Áo"
-  },
-  {
-    "iso3": "AZE",
-    "iso2": "AZ",
-    "name": "Azerbaijan"
-  },
-  {
-    "iso3": "BHS",
-    "iso2": "BS",
-    "name": "Bahamas"
-  },
-  {
-    "iso3": "BHR",
-    "iso2": "BH",
-    "name": "Bahrain"
-  },
-  {
-    "iso3": "BGD",
-    "iso2": "BD",
-    "name": "Bangladesh"
-  },
-  {
-    "iso3": "BRB",
-    "iso2": "BB",
-    "name": "Barbados"
-  },
-  {
     "iso3": "BLR",
     "iso2": "BY",
     "name": "Belarus"
