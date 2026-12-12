@@ -3,8 +3,8 @@
 
    Cách làm: giữ NGUYÊN vị trí, hướng và tỉ lệ của từng asset trong file gốc,
    chỉ bỏ lớp trái đất cartoon (A: "Oceano" + "tierra"). Nhờ vậy mật độ và bố
-   cục giống hệt bản trên Sketchfab. File gốc có sẵn 2 clip animation (thuyền,
-   máy bay, mây, cá voi), ta phát lại bằng AnimationMixer.
+   cục giống hệt bản trên Sketchfab. Hai clip animation gốc điều khiển máy bay,
+   mây và sinh vật biển; tàu và đàn chim được dựng riêng, có chuyển động thật.
 
    Một số props cũ trong GLB bị đặt lơ lửng ngoài mặt cầu. Ta ẩn cụm cây/khối
    trang trí cũ và dựng rừng + núi bằng InstancedMesh từ các điểm đã xác nhận
@@ -20,11 +20,29 @@ const GLB_URL = new URL('./earth-cartoon.glb', import.meta.url).href;
 /* Tên node thuộc lớp A (trái đất cartoon) — bỏ đi. */
 const EARTH_NODES = ['Oceano', 'tierra'];
 
-/* Cây và nhà phải nằm trên đất thật, không nằm ngoài biển. */
+/* Công trình từ model nguồn phải nằm trên polygon đất thật. */
 const LAND_RE = /^edificio/i;
 
 const DEG = Math.PI / 180;
 const SCENERY_RADIAL_SCALE = 1.006;
+const BIRD_RADIUS = 1.078 / SCENERY_RADIAL_SCALE;
+const SHIP_RADIUS = 1.002 / SCENERY_RADIAL_SCALE;
+const BIRDS_PER_FLOCK = 4;
+const SHIP_ROUTE_CHECK_STEPS = 128;
+// Fixed flight corridors are configuration data, not mesh coordinates: each
+// ship lane is preflight-checked against land polygons before it is enabled.
+const BIRD_FLOCKS = Object.freeze([
+  { lat: 33, lon: -165, speed: 5.4, phase: .2 },
+  { lat: 12, lon: -35, speed: 4.6, phase: 1.1 },
+  { lat: -16, lon: 72, speed: 5.8, phase: 2.0 },
+  { lat: 48, lon: 125, speed: 4.2, phase: 2.8 },
+]);
+const SHIPPING_LANES = Object.freeze([
+  { lat: 30, from: -68, to: -24, speed: .78 },
+  { lat: 10, from: 150, to: 205, speed: .66 },
+  { lat: -30, from: -58, to: 2, speed: .72 },
+  { lat: -25, from: 53, to: 91, speed: .62 },
+]);
 let landPolygons = null;
 function buildLandIndex() {
   if (landPolygons) return landPolygons;
@@ -183,6 +201,101 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     return decor;
   }
 
+  function createMovingTraffic() {
+    const group = new THREE.Group();
+    group.name = 'moving-birds-and-ships';
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x263b46, side: THREE.DoubleSide });
+    const birdBody = new THREE.SphereGeometry(.002, 6, 4);
+    const birdWing = new THREE.ConeGeometry(.0028, .034, 3);
+    const flocks = BIRD_FLOCKS;
+    const birds = [];
+    for (const flock of flocks) {
+      for (let i = 0; i < BIRDS_PER_FLOCK; i++) {
+        const bird = new THREE.Group();
+        bird.name = 'flying-bird';
+        const body = new THREE.Mesh(birdBody, birdMat);
+        bird.add(body);
+        const left = new THREE.Group(), right = new THREE.Group();
+        left.position.x = -.002;
+        right.position.x = .002;
+        const lwing = new THREE.Mesh(birdWing, birdMat);
+        lwing.rotation.z = Math.PI / 2;
+        const rwing = new THREE.Mesh(birdWing, birdMat);
+        rwing.rotation.z = -Math.PI / 2;
+        left.add(lwing);
+        right.add(rwing);
+        bird.add(left, right);
+        bird.scale.setScalar(.78);
+        group.add(bird);
+        birds.push({ mesh: bird, left, right, flock, index: i });
+      }
+    }
+
+    const shipMat = new THREE.MeshStandardMaterial({ color: 0xb74b36, roughness: .86, flatShading: true });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0xf2d7a0, roughness: .9 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x2a6d82, roughness: .8 });
+    const hullGeo = new THREE.ConeGeometry(.012, .065, 5);
+    hullGeo.rotateX(Math.PI / 2);
+    const deckGeo = new THREE.BoxGeometry(.018, .007, .037);
+    const cabinGeo = new THREE.BoxGeometry(.012, .012, .014);
+    const shipRoutes = SHIPPING_LANES.filter(route => {
+      for (let i = 0; i <= SHIP_ROUTE_CHECK_STEPS; i++) {
+        const lon = route.from + (route.to - route.from) * i / SHIP_ROUTE_CHECK_STEPS;
+        if (isLand(lon, route.lat)) return false;
+      }
+      return true;
+    });
+    const ships = shipRoutes.map((route, i) => {
+      const ship = new THREE.Group();
+      ship.name = 'moving-ship';
+      ship.add(new THREE.Mesh(hullGeo, shipMat));
+      const deck = new THREE.Mesh(deckGeo, deckMat);
+      deck.position.set(0, .004, -.002);
+      ship.add(deck);
+      const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+      cabin.position.set(0, .012, -.008);
+      ship.add(cabin);
+      ship.scale.setScalar(.8 + (i % 2) * .12);
+      group.add(ship);
+      return { mesh: ship, route, phase: i * .27 };
+    });
+
+    function orientOnGlobe(object, lat, lon, heading, radius) {
+      const normal = llv(lat, lon, 1).normalize();
+      const next = llv(lat, lon + heading * .1, 1).normalize();
+      const tangent = next.sub(normal).normalize();
+      const right = new THREE.Vector3().crossVectors(normal, tangent).normalize();
+      const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+      object.position.copy(normal).multiplyScalar(radius);
+      object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
+    }
+
+    function update(time) {
+      for (const { mesh, left, right, flock, index } of birds) {
+        const offset = index - 1.5;
+        const lon = flock.lon + time * flock.speed + offset * 1.3;
+        const lat = flock.lat + Math.sin(time * .32 + flock.phase + index * .8) * 2.1 + offset * .42;
+        const flap = Math.sin(time * 7.5 + flock.phase + index) * .68;
+        left.rotation.z = flap;
+        right.rotation.z = -flap;
+        orientOnGlobe(mesh, lat, lon, 1, BIRD_RADIUS);
+      }
+      for (const { mesh, route, phase } of ships) {
+        const span = route.to - route.from;
+        const cycle = span * 2;
+        const progress = ((time * route.speed + phase) % cycle + cycle) % cycle;
+        const outbound = progress <= span;
+        const lon = outbound ? route.from + progress : route.to - (progress - span);
+        orientOnGlobe(mesh, route.lat + Math.sin(time * .7 + phase) * .16, lon,
+          outbound ? 1 : -1, SHIP_RADIUS);
+      }
+    }
+    update(0);
+    return { group, update };
+  }
+
+  const traffic = createMovingTraffic();
+
   async function load() {
     const gltf = await new Promise((resolve, reject) => {
       new GLTFLoader().load(GLB_URL, resolve, undefined, reject);
@@ -197,7 +310,7 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     /* Props cây trong GLB không có tọa độ địa lý tin cậy; thay bằng các cụm
        mới bên dưới, chỉ sinh trên polygon quốc gia đã kiểm tra (kể cả đảo). */
     for (const child of [...root.children]) {
-      if (/^(arbol|tree|mountain|montana)/i.test(child.name || '')) child.visible = false;
+      if (/^(arbol|tree|mountain|montana|barco)/i.test(child.name || '')) child.visible = false;
     }
 
     /* Dời nhà đang nằm trên biển vào bờ gần nhất, giữ hướng xoay. */
@@ -256,6 +369,7 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     }
 
     root.add(createLandDecor());
+    root.add(traffic.group);
     group.add(root);
     // The source props were authored on a radius-1 globe; generated land is
     // radius 1.0055. A tiny radial correction seats their bases on that surface.
@@ -271,7 +385,10 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
 
   function update(dt, t) {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (mixer && !reduceMotion) mixer.update(dt);
+    if (!reduceMotion) {
+      if (mixer) mixer.update(dt);
+      traffic.update(t);
+    }
     // Giữ các asset động (máy bay, mây, thuyền) không lọt vào trong quả cầu:
     // nếu vị trí thế giới của chúng quá gần tâm thì đẩy ra ngoài.
     for (const h of holders) {

@@ -162,6 +162,12 @@ export async function boot() {
     for (const select of [flightFrom, flightTo]) {
       if (!select) continue;
       select.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Chọn quốc gia';
+      placeholder.disabled = true;
+      placeholder.selected = true;
+      select.append(placeholder);
       for (const m of countryOrder) {
         if (!featureByIso.has(m.cca3)) continue;
         const option = document.createElement('option');
@@ -170,11 +176,10 @@ export async function boot() {
         select.append(option);
       }
     }
-    if (flightFrom) flightFrom.value = featureByIso.has('VNM') ? 'VNM' : flightFrom.options[0]?.value;
-    if (flightTo) flightTo.value = featureByIso.has('JPN') ? 'JPN' : flightTo.options[1]?.value;
+    const flightCountryCount = countryOrder.filter(m => featureByIso.has(m.cca3)).length;
     renderCountryList();
     if (tourToggle) tourToggle.disabled = !countryOrder.length;
-    if (btnFlights) btnFlights.disabled = !flightFrom?.options.length;
+    if (btnFlights) btnFlights.disabled = flightCountryCount < 2;
   }
 
   function syncCountryHighlight() {
@@ -319,6 +324,7 @@ export async function boot() {
   btnCountries.onclick = () => openCountryDrawer(!countryDrawer.classList.contains('open'));
   btnFlights.onclick = () => {
     const open = flightPanel.hidden;
+    if (open) openCountryDrawer(false);
     flightPanel.hidden = !open;
     btnFlights.classList.toggle('on', open);
     btnFlights.setAttribute('aria-expanded', String(open));
@@ -332,6 +338,7 @@ export async function boot() {
       return;
     }
     stopTour();
+    if (globe.iso) globe.clearSelection(false);
     if (globe.startFlight(from, to)) {
       flightPanel.hidden = true;
       btnFlights.classList.remove('on');
@@ -351,7 +358,14 @@ export async function boot() {
     const row = e.target.closest('.countryRow');
     if (row) {
       openCountryDrawer(false);
-      globe.goToIso(row.dataset.iso);
+      if (row.dataset.iso === globe.iso) {
+        // Pressing the active country again is an explicit selection toggle:
+        // clear the highlight and return to the unrotated, fitted globe view.
+        globe.clearSelection(false);
+        globe.resetView();
+      } else {
+        globe.goToIso(row.dataset.iso);
+      }
     }
   };
   document.addEventListener('keydown', (e) => {
@@ -398,6 +412,7 @@ export async function boot() {
       card.classList.remove('show');
       document.body.classList.remove('sheetOpen');
       $('sheet').classList.remove('open');
+      $('sheet').setAttribute('aria-hidden', 'true');
       return;
     }
     $('cFlag').innerHTML = flagHtml(m.cca2);
@@ -416,7 +431,12 @@ export async function boot() {
   /* ---------- tấm chi tiết (trượt từ phải) ---------- */
   function renderSheet(m) {
     const sheet = $('sheet');
-    if (!m) { sheet.classList.remove('open'); document.body.classList.remove('sheetOpen'); return; }
+    if (!m) {
+      sheet.classList.remove('open');
+      sheet.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('sheetOpen');
+      return;
+    }
 
     $('sFlag').innerHTML = flagHtml(m.cca2);
     $('sName').textContent = viCountryName(m);
@@ -475,6 +495,7 @@ export async function boot() {
     set($('vDemonym'), m.demonyms?.vie?.m || m.demonyms?.eng?.m || m.demonym || '—');
 
     sheet.classList.add('open');
+    sheet.setAttribute('aria-hidden', 'false');
     document.body.classList.add('sheetOpen');
   }
 
@@ -683,7 +704,7 @@ export async function boot() {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) speakCountry(m);
   };
-  $('closeSheet').onclick = () => { $('sheet').classList.remove('open'); document.body.classList.remove('sheetOpen'); };
+  $('closeSheet').onclick = () => renderSheet(null);
 
   // Chạm ra ngoài thì đóng mọi bảng bật lên.
   document.addEventListener('pointerdown', (e) => {
