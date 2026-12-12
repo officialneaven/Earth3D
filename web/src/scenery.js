@@ -145,7 +145,8 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
       mesh.count = placed;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      // InstancedMesh in the vendored Three.js release has no own
+      // computeBoundingSphere method; frustum culling is disabled above.
       return mesh;
     }
 
