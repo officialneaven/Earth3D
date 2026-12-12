@@ -207,6 +207,19 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 .dbtn.on{background:var(--blue);color:var(--color-fff)}
 
 /* ---------- 6. SEARCH ---------- */
+#flightPanel{
+  position:fixed;z-index:35;top:calc(var(--sat) + 76px);right:max(var(--space-7),calc((100vw - 760px)/2));
+  width:min(310px,calc(100vw - 32px));padding:var(--space-5);display:grid;gap:var(--space-3);
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);
+  color:var(--ink);font-size:var(--font-size-sm);
+}
+#flightPanel[hidden]{display:none}
+#flightPanel strong{font-size:var(--font-size-md);color:var(--blue-deep)}
+#flightPanel label{font-weight:700;color:var(--ink-dim);margin-bottom:-8px}
+#flightPanel select{min-height:42px;padding:0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card-soft)}
+#flightPanel button{min-height:42px;padding:0 var(--space-3);border-radius:var(--r-sm);background:var(--blue);color:var(--color-fff);font-weight:700}
+#flightPanel button.flightStop{background:var(--blue-soft);color:var(--blue-deep)}
+
 #searchWrap{
   position:fixed;z-index:31;
   top:calc(var(--sat) + var(--pad));left:calc(var(--sal) + var(--pad));

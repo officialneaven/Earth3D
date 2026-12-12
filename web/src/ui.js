@@ -131,6 +131,12 @@ export async function boot() {
   const tourText = $('tourText');
   const tourCountdown = $('tourCountdown');
   const tourProgress = $('tourProgress');
+  const btnFlights = $('btnFlights');
+  const flightPanel = $('flightPanel');
+  const flightFrom = $('flightFrom');
+  const flightTo = $('flightTo');
+  const flightStart = $('flightStart');
+  const flightStop = $('flightStop');
 
   const foldText = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -153,8 +159,22 @@ export async function boot() {
         }
         return viCountryName(a).localeCompare(viCountryName(b), 'vi');
       });
+    for (const select of [flightFrom, flightTo]) {
+      if (!select) continue;
+      select.replaceChildren();
+      for (const m of countryOrder) {
+        if (!featureByIso.has(m.cca3)) continue;
+        const option = document.createElement('option');
+        option.value = m.cca3;
+        option.textContent = `${m.flag || '🌐'} ${viCountryName(m)}`;
+        select.append(option);
+      }
+    }
+    if (flightFrom) flightFrom.value = featureByIso.has('VNM') ? 'VNM' : flightFrom.options[0]?.value;
+    if (flightTo) flightTo.value = featureByIso.has('JPN') ? 'JPN' : flightTo.options[1]?.value;
     renderCountryList();
     if (tourToggle) tourToggle.disabled = !countryOrder.length;
+    if (btnFlights) btnFlights.disabled = !flightFrom?.options.length;
   }
 
   function syncCountryHighlight() {
@@ -297,6 +317,33 @@ export async function boot() {
   const _clearSelection = globe.clearSelection.bind(globe);
   globe.clearSelection = (zoomOut = false) => { stopTour(); _clearSelection(zoomOut); };
   btnCountries.onclick = () => openCountryDrawer(!countryDrawer.classList.contains('open'));
+  btnFlights.onclick = () => {
+    const open = flightPanel.hidden;
+    flightPanel.hidden = !open;
+    btnFlights.classList.toggle('on', open);
+    btnFlights.setAttribute('aria-expanded', String(open));
+  };
+  flightStart.onclick = () => {
+    const from = featureByIso.get(flightFrom.value);
+    const to = featureByIso.get(flightTo.value);
+    if (!from || !to || flightFrom.value === flightTo.value) {
+      flightStart.textContent = 'Chọn hai quốc gia khác nhau';
+      setTimeout(() => { flightStart.textContent = 'Bay theo máy bay'; }, 1800);
+      return;
+    }
+    stopTour();
+    if (globe.startFlight(from, to)) {
+      flightPanel.hidden = true;
+      btnFlights.classList.remove('on');
+      btnFlights.setAttribute('aria-expanded', 'false');
+    }
+  };
+  flightStop.onclick = () => {
+    globe.stopFlight();
+    flightPanel.hidden = true;
+    btnFlights.classList.remove('on');
+    btnFlights.setAttribute('aria-expanded', 'false');
+  };
   countryClose.onclick = () => openCountryDrawer(false);
   countryShade.onclick = () => openCountryDrawer(false);
   countryFilter.oninput = () => renderCountryList();
