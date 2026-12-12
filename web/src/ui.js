@@ -4,7 +4,7 @@
    (nhãn nước, số liệu, tab). Thiết kế COSMIC EXPLORATION cho OPPO Find N5 ngang.
    ========================================================================== */
 import {
-  db, loadAll, viCountryName, viRegionName, continentName, flagEmoji, WORLD_LAND,
+  db, loadAll, viCountryName, viRegionName, continentName, flagEmoji, flagHtml, WORLD_LAND,
 } from './data.js';
 import { createGlobe } from './globe.js';
 import { createLabels } from './labels.js';
@@ -74,6 +74,7 @@ export async function boot() {
       renderCard(m);
       renderSheet(m);
       labels.clear();
+      syncCountryHighlight();
       // Selection ripple effect at click position
       // f is the feature; we need screen coords. Use globe.project with anchor.
       if (m?.latlng?.length) {
@@ -90,20 +91,232 @@ export async function boot() {
     onFly: (iso) => globe.goToIso(iso),
   });
 
+  /* ---------- danh sách quốc gia + du lịch ---------- */
+  const continentOrder = ['Asia', 'Europe', 'Africa', 'North America', 'South America', 'Oceania', 'Antarctic', 'Antarctica'];
+  const continentTitles = {
+    Asia: 'Châu Á', Europe: 'Châu Âu', Africa: 'Châu Phi',
+    'North America': 'Bắc Mỹ', 'South America': 'Nam Mỹ',
+    Oceania: 'Châu Đại Dương', Antarctic: 'Nam Cực', Antarctica: 'Nam Cực',
+  };
+  const asiaOrder = ['South-Eastern Asia', 'Eastern Asia', 'Southern Asia', 'Central Asia', 'Western Asia'];
+  const continentKey = (m) => {
+    if (!m) return null;
+    if (m.region === 'Americas') return m.subregion === 'South America' ? 'South America' : 'North America';
+    return m.region || null;
+  };
+  let featureByIso = new Map();
+  let countryOrder = [];
+  const countryRows = new Map();
+
+  const btnCountries = $('btnCountries');
+  const countryShade = $('countryShade');
+  const countryDrawer = $('countryDrawer');
+  const countryClose = $('countryClose');
+  const countryFilter = $('countryFilter');
+  const countryList = $('countryList');
+  const countryCount = $('countryCount');
+  const tourToggle = $('tourToggle');
+  const tourIcon = $('tourIcon');
+  const tourText = $('tourText');
+  const tourCountdown = $('tourCountdown');
+  const tourProgress = $('tourProgress');
+
+  const foldText = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  function buildCountryIndex() {
+    featureByIso = new Map();
+    for (const f of db.features) {
+      const m = globe.metaFor(f);
+      if (m) featureByIso.set(m.cca3, f);
+    }
+    countryOrder = [...db.metaBy3.values()]
+      .filter(m => m.cca3 && (m.latlng?.length || featureByIso.has(m.cca3)))
+      .sort((a, b) => {
+        const rank = (x) => { const i = continentOrder.indexOf(continentKey(x)); return i < 0 ? 99 : i; };
+        let d = rank(a) - rank(b);
+        if (d) return d;
+        if (a.region === 'Asia' && b.region === 'Asia') {
+          const sub = (x) => { const i = asiaOrder.indexOf(x.subregion); return i < 0 ? 99 : i; };
+          d = sub(a) - sub(b);
+          if (d) return d;
+        }
+        return viCountryName(a).localeCompare(viCountryName(b), 'vi');
+      });
+    renderCountryList();
+    if (tourToggle) tourToggle.disabled = !countryOrder.length;
+  }
+
+  function syncCountryHighlight() {
+    for (const [iso, row] of countryRows) {
+      const active = iso === globe.iso;
+      row.classList.toggle('active', active);
+      if (active) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+    }
+  }
+
+  function renderCountryList() {
+    const q = foldText(countryFilter?.value || '');
+    const rows = countryOrder.filter((m) => {
+      if (!q) return true;
+      return foldText(viCountryName(m)).includes(q)
+        || foldText(m.name?.common).includes(q)
+        || foldText(m.cca2).includes(q)
+        || foldText(m.cca3).includes(q)
+        || foldText(continentName(m)).includes(q);
+    });
+    countryRows.clear();
+    if (countryCount) countryCount.textContent = (q ? rows.length + ' / ' : '') + countryOrder.length + ' quốc gia và vùng lãnh thổ';
+    const frag = document.createDocumentFragment();
+    let lastCont = null, lastSub = null, group = null;
+    const counts = new Map();
+    for (const m of rows) { const k = continentKey(m) || 'Other'; counts.set(k, (counts.get(k) || 0) + 1); }
+    for (const m of rows) {
+      const k = continentKey(m) || 'Other';
+      if (k !== lastCont) {
+        lastCont = k; lastSub = null;
+        group = document.createElement('section');
+        group.className = 'continentGroup';
+        const h = document.createElement('div');
+        h.className = 'continentTitle';
+        h.innerHTML = '<span>' + esc(continentTitles[k] || viRegionName(k)) + '</span><span>' + (counts.get(k) || 0) + '</span>';
+        group.appendChild(h);
+        frag.appendChild(group);
+      }
+      if (k === 'Asia' && lastSub !== m.subregion) {
+        lastSub = m.subregion;
+        const sub = document.createElement('div');
+        sub.className = 'subregionTitle';
+        sub.textContent = viRegionName(m.subregion);
+        group.appendChild(sub);
+      }
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'countryRow';
+      row.dataset.iso = m.cca3;
+      row.innerHTML = '<span class="cflag">' + flagHtml(m.cca2) + '</span>'
+        + '<span class="cname">' + esc(viCountryName(m)) + '</span>'
+        + '<span class="ccode">' + esc(m.cca2 || m.cca3) + '</span>'
+        + '<span class="ccheck" aria-hidden="true">✓</span>';
+      group.appendChild(row);
+      countryRows.set(m.cca3, row);
+    }
+    if (!rows.length) {
+      const p = document.createElement('div');
+      p.className = 'emptyCountries';
+      p.textContent = countryOrder.length ? 'Không tìm thấy quốc gia phù hợp.' : 'Đang tải danh sách…';
+      frag.appendChild(p);
+    }
+    countryList.replaceChildren(frag);
+    syncCountryHighlight();
+  }
+
+  function openCountryDrawer(open) {
+    countryDrawer.classList.toggle('open', open);
+    countryShade.classList.toggle('open', open);
+    btnCountries.classList.toggle('on', open);
+    btnCountries.setAttribute('aria-expanded', String(open));
+    countryDrawer.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      countryDrawer.removeAttribute('inert');
+      countryFilter.value = '';
+      renderCountryList();
+      requestAnimationFrame(() => {
+        const r = countryRows.get(globe.iso);
+        if (r) r.scrollIntoView({ block: 'center' });
+        countryClose.focus({ preventScroll: true });
+      });
+    } else {
+      countryDrawer.setAttribute('inert', '');
+      if (countryDrawer.contains(document.activeElement)) btnCountries.focus({ preventScroll: true });
+    }
+  }
+
+  /* ---------- du lịch 10 giây ---------- */
+  const TOUR_MS = 10000;
+  let touring = false, tourTimer = null, tourDeadline = 0;
+  function kidPool() {
+    const big = countryOrder.filter((m) => m.area > 15000).map((m) => m.cca3);
+    return big.length ? big : countryOrder.map((m) => m.cca3);
+  }
+  function updateTourUI(now = performance.now()) {
+    const remain = Math.max(0, tourDeadline - now);
+    tourToggle.classList.toggle('active', touring);
+    tourToggle.setAttribute('aria-pressed', String(touring));
+    tourIcon.textContent = touring ? '⏸' : '▶';
+    tourText.textContent = touring ? 'Dừng du lịch' : 'Du lịch · 10s';
+    tourCountdown.textContent = touring ? Math.ceil(remain / 1000) + 's' : '';
+    tourProgress.style.transform = 'scaleX(' + (touring ? 1 - Math.min(1, remain / TOUR_MS) : 0) + ')';
+  }
+  function stopTour() {
+    touring = false;
+    clearTimeout(tourTimer); tourTimer = null; tourDeadline = 0;
+    updateTourUI();
+  }
+  function scheduleTour() {
+    clearTimeout(tourTimer);
+    if (!touring) return;
+    tourDeadline = performance.now() + TOUR_MS;
+    tourTimer = setTimeout(nextTour, TOUR_MS);
+    updateTourUI();
+  }
+  function nextTour() {
+    if (!touring || !countryOrder.length) return;
+    const pool = kidPool();
+    if (!pool.length) { stopTour(); return; }
+    const i = pool.indexOf(globe.iso);
+    const next = pool[(i + 1) % pool.length];
+    globe.goToIso(next);
+    scheduleTour();
+  }
+  function startTour() {
+    if (!countryOrder.length) return;
+    touring = true;
+    if (globe.state) globe.state.spin = false;
+    const spinInput = $('swSpin');
+    if (spinInput) spinInput.checked = false;
+    prefs.spin = false; savePrefs();
+    $('sheet').classList.remove('open');
+    openCountryDrawer(false);
+    if (globe.iso) scheduleTour(); else nextTour();
+  }
+  tourToggle.onclick = () => (touring ? stopTour() : startTour());
+
+  // Chạm vùng biển trống trong lúc du lịch thì dừng du lịch.
+  const _clearSelection = globe.clearSelection.bind(globe);
+  globe.clearSelection = (zoomOut = false) => { stopTour(); _clearSelection(zoomOut); };
+  btnCountries.onclick = () => openCountryDrawer(!countryDrawer.classList.contains('open'));
+  countryClose.onclick = () => openCountryDrawer(false);
+  countryShade.onclick = () => openCountryDrawer(false);
+  countryFilter.oninput = () => renderCountryList();
+  countryList.onclick = (e) => {
+    const row = e.target.closest('.countryRow');
+    if (row) {
+      openCountryDrawer(false);
+      globe.goToIso(row.dataset.iso);
+    }
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && countryDrawer.classList.contains('open')) openCountryDrawer(false);
+  });
+
   setLoading('Đang dựng bản đồ…');
   await new Promise(r => setTimeout(r, 30));
   await globe.buildLand((p) => setLoading(`Đang dựng bản đồ… ${Math.round(p * 100)}%`));
 
   buildLegend();
+  buildCountryIndex();
   loading.hidden = true;
 
   // Staggered entrance for panels
-  staggerEntrance(['card', 'layers', 'legend', 'sheet']);
+  // Chỉ hiện dần gợi ý. Không tự mở bảng lớp/chú giải/tấm chi tiết khi mới vào.
+  staggerEntrance([]);
 
   // Nhãn được vẽ lại mỗi khung hình; chỉ chạy khi thật sự có thay đổi.
   let lastDirty = true;
   globe.onFrame = () => {
     if (globe.state.dirty || lastDirty) { labels.update(); lastDirty = false; }
+    if (touring) updateTourUI();
   };
 
 /* ---------- chú giải màu châu lục ---------- */
@@ -129,7 +342,7 @@ export async function boot() {
       $('sheet').classList.remove('open');
       return;
     }
-    $('cFlag').textContent = m.flag || flagEmoji(m.cca2);
+    $('cFlag').innerHTML = flagHtml(m.cca2);
     $('cName').textContent = viCountryName(m);
     $('cSub').textContent = [continentName(m), viRegionName(m.subregion)].filter(Boolean).join(' · ');
 
@@ -139,6 +352,7 @@ export async function boot() {
     set($('cCap'), (m.capital || [])[0] || '—');
 
     card.classList.add('show');
+    addStamp(m);
   }
 
   /* ---------- tấm chi tiết (trượt từ phải) ---------- */
@@ -146,7 +360,7 @@ export async function boot() {
     const sheet = $('sheet');
     if (!m) { sheet.classList.remove('open'); document.body.classList.remove('sheetOpen'); return; }
 
-    $('sFlag').textContent = m.flag || flagEmoji(m.cca2);
+    $('sFlag').innerHTML = flagHtml(m.cca2);
     $('sName').textContent = viCountryName(m);
     $('sOff').textContent = m.translations?.vie?.official || m.name?.official || m.name?.common || '—';
 
@@ -246,7 +460,7 @@ export async function boot() {
     } else {
       results.innerHTML = '<ul>' + rows.map(m =>
         `<li><button class="res" data-iso="${m.cca3}">
-           <span class="fl">${m.flag || flagEmoji(m.cca2)}</span>
+           <span class="fl">${flagHtml(m.cca2)}</span>
            <span class="nm">${markHit(viCountryName(m), q)}</span>
            <span class="sub">${esc(continentName(m))}</span>
          </button></li>`).join('') + '</ul>';
@@ -308,22 +522,61 @@ export async function boot() {
     searchInput.focus();
   };
 
+  /* ---------- hộ chiếu: lưu các nước đã xem ---------- */
+  const PASS = 'earth3d:passport:v1';
+  const passGet = () => { try { return JSON.parse(localStorage.getItem(PASS) || '[]'); } catch { return []; } };
+  const passSet = (a) => { try { localStorage.setItem(PASS, JSON.stringify(a)); } catch { } };
+
+  function updatePass() {
+    const a = passGet();
+    const el = $('passCount');
+    if (el) el.textContent = String(a.length);
+  }
+
+  function addStamp(m) {
+    if (!m) return;
+    const a = passGet();
+    if (!a.includes(m.cca3)) { a.push(m.cca3); passSet(a); }
+    updatePass();
+  }
+
+  function renderPassport() {
+    const a = passGet();
+    $('passSummary').textContent = a.length
+      ? `Bé đã khám phá ${a.length} nước. Mỗi con tem là một nước đã xem.`
+      : 'Chưa có con tem nào. Chạm một nước trên quả cầu để lấy tem.';
+    $('passGrid').innerHTML = a.slice().reverse().slice(0, 40).map(iso => {
+      const m = db.metaBy3.get(iso);
+      if (!m) return '';
+      return `<div class="stamp">${flagHtml(m.cca2)}<span>${viCountryName(m)}</span></div>`;
+    }).join('');
+  }
+
+  updatePass();
+  $('btnPassport').onclick = () => { renderPassport(); $('passport').hidden = false; };
+  $('passClose').onclick = () => { $('passport').hidden = true; };
+  $('passport').addEventListener('pointerdown', (e) => {
+    if (e.target === $('passport')) $('passport').hidden = true;
+  });
+
   /* ---------- nút công cụ ---------- */
   const togglePanel = (panel, btn) => {
     const on = panel.classList.contains('show');
-    hideAllPanels();
-    if (!on) { panel.classList.add('show'); btn.classList.add('on'); }
+    if (on) { panel.classList.remove('show'); btn.classList.remove('on'); }
+    else { panel.classList.add('show'); btn.classList.add('on'); }
   };
   $('btnLayers').onclick = () => togglePanel($('layers'), $('btnLayers'));
   $('btnLegend').onclick = () => togglePanel($('legend'), $('btnLegend'));
 
-  $('btnRandom').onclick = () => randomCountry();
+  $('btnRandom').onclick = () => { stopTour(); randomCountry(); };
   $('btnReset').onclick = () => {
+    stopTour();
     globe.resetView();
     renderCard(null);
     renderSheet(null);
     labels.clear();
   };
+  $('btnQuiz').onclick = () => { stopTour(); hideAllPanels(); quiz.toggle(); };
   $('btnQuiz').onclick = () => { hideAllPanels(); quiz.toggle(); };
   $('btnDetail').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
@@ -331,7 +584,31 @@ export async function boot() {
   };
   $('btnSpeak').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
-    if (m) speak(viCountryName(m));
+    if (!m) return;
+    if (!hasVietnameseVoice()) { showVoiceHelp(); return; }
+    speak(viCountryName(m));
+  };
+
+  function hasVietnameseVoice() {
+    try {
+      return (window.speechSynthesis?.getVoices() || []).some((v) => /^vi([-_]|$)/i.test(v.lang));
+    } catch { return false; }
+  }
+  function showVoiceHelp() { const el = $('voiceHelp'); if (el) el.hidden = false; }
+  const voiceClose = $('voiceHelpClose');
+  if (voiceClose) voiceClose.onclick = () => { $('voiceHelp').hidden = true; };
+  const voiceHelp = $('voiceHelp');
+  if (voiceHelp) voiceHelp.addEventListener('pointerdown', (e) => {
+    if (e.target === voiceHelp) voiceHelp.hidden = true;
+  });
+  const voiceTry = $('voiceHelpTry');
+  if (voiceTry) voiceTry.onclick = () => {
+    if (hasVietnameseVoice()) voiceHelp.hidden = true;
+    else alert('Chưa thấy giọng tiếng Việt. Hãy cài đặt rồi tải lại trang.');
+  };
+  const voiceWin = $('voiceHelpWin');
+  if (voiceWin) voiceWin.onclick = () => {
+    try { window.location.href = 'ms-settings:regionlanguage'; } catch (e) { console.warn(e); }
   };
   $('closeSheet').onclick = () => { $('sheet').classList.remove('open'); document.body.classList.remove('sheetOpen'); };
 
@@ -355,12 +632,24 @@ export async function boot() {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'vi-VN'; u.rate = .95; u.pitch = 1; u.volume = 1; // âm lượng tối đa
-      // Ưu tiên giọng tiếng Việt có sẵn trên thiết bị (Android/iOS).
-      const voices = window.speechSynthesis.getVoices().filter(v => v.lang.startsWith('vi'));
-      if (voices.length) u.voice = voices[0];
+      // Bắt buộc giọng tiếng Việt: không có thì không đọc bằng giọng khác.
+      const pick = () => window.speechSynthesis.getVoices()
+        .find(v => /^vi([-_]|$)/i.test(v.lang));
+      const vi = pick();
+      if (vi) u.voice = vi;
       else {
-        const anyVi = window.speechSynthesis.getVoices().find(v => /vi-?VN/i.test(v.lang));
-        if (anyVi) u.voice = anyVi;
+        // Danh sách giọng có thể nạp chậm ở lần gọi đầu.
+        const synth = window.speechSynthesis;
+        const retry = () => {
+          const v2 = pick();
+          if (!v2) return;
+          synth.removeEventListener('voiceschanged', retry);
+          u.voice = v2;
+          synth.speak(u);
+        };
+        synth.addEventListener('voiceschanged', retry);
+        setTimeout(() => synth.removeEventListener('voiceschanged', retry), 1500);
+        if (synth.getVoices().length === 0) return;
       }
       window.speechSynthesis.speak(u);
     } catch (e) { console.warn('speech', e); }
@@ -373,6 +662,7 @@ export async function boot() {
     ['swAtmo', 'atmo', false],
     ['swGeo', 'geo', false],
     ['swGrid', 'grid', true],
+    ['swScenery', 'scenery', false],
     ['swLabels', 'labels', true],
     ['swFocus', 'focus', false],
     ['swSpin', 'spin', true],

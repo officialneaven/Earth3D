@@ -81,8 +81,8 @@ export function staggerEntrance(panels, baseDelay = 1200, step = 180) {
     if (!el) return;
     const delay = baseDelay + i * step;
     setTimeout(() => {
-      el.classList.add('show');
-      if (id === 'sheet') el.classList.add('open');
+      // Chỉ fade panel vào. Không tự mở tấm chi tiết khi mới tải app.
+      if (id !== 'sheet') el.classList.add('show');
     }, delay);
   });
   // Hint fade in

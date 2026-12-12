@@ -8,16 +8,13 @@
    5. dựng đất liền theo lô (chunk) để không đứng cứng UI lúc khởi động
    ========================================================================== */
 import * as THREE from '../vendor/three.module.js';
-import { GLTFLoader } from './GLTFLoader.js';
+import { createScenery } from './scenery.js';
 import { llv, polygonParts, normRing, featureContains } from './geo.js';
 import { palette, assignColors, contStart, UNKNOWN_REGION } from './palette.js';
 import { db } from './data.js';
 
 const OCEAN_R = 0.9975;
 const DEG = Math.PI / 180;
-const CARTOON_GLB = './earth-cartoon.glb';
-let cartoonEarth = null;
-let glbLoadPromise = null;
 
 export function createGlobe({ stage, onSelect }) {
   const isMobile = matchMedia('(max-width:760px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -25,7 +22,7 @@ export function createGlobe({ stage, onSelect }) {
   /* ---------- trạng thái dùng chung ---------- */
   const S = {
     relief: true, atmo: true, geo: true, grid: false,
-    labels: true, focus: true, water: true, spin: false,
+    labels: true, focus: true, water: true, spin: false, scenery: true,
     selected: null, selectedIso: null,
     dirty: true, paused: false,
   };
@@ -54,6 +51,8 @@ export function createGlobe({ stage, onSelect }) {
     antialias: !isMobile, powerPreference: 'high-performance', alpha: true,
   });
   renderer.setClearColor(0x000000, 0);
+  // Texture trong GLB ở không gian sRGB: bật để màu không bị tối/xám.
+  renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMappingExposure = .92;
   stage.appendChild(renderer.domElement);
 
@@ -62,6 +61,10 @@ export function createGlobe({ stage, onSelect }) {
   const waterGroup = new THREE.Group(), landGroup = new THREE.Group();
   const envGroup = new THREE.Group(), overlayGroup = new THREE.Group();
   world.add(waterGroup, landGroup, envGroup, overlayGroup);
+
+  /* Cảnh vật 3D: asset (B) của earth-cartoon, gắn theo từng quốc gia. */
+  const scenery = createScenery();
+  world.add(scenery.group);
 
 /* ---------- mặt nước ---------- */
   function waveTexture() {
@@ -84,7 +87,7 @@ export function createGlobe({ stage, onSelect }) {
   }
   const wave = waveTexture();
   const oceanMat = new THREE.MeshPhongMaterial({
-    color: 0x0a4e73, specular: 0xbfe6f5, shininess: 38, bumpMap: wave, bumpScale: .004,
+    color: 0x0a4e73, specular: 0x000000, shininess: 700, bumpMap: wave, bumpScale: .004,
   });
   const ocean = new THREE.Mesh(
     new THREE.SphereGeometry(OCEAN_R, isMobile ? 72 : 104, isMobile ? 48 : 72), oceanMat);
@@ -333,17 +336,6 @@ const MAX_EDGE_RAD = 8 * DEG;
     (f == null ? null : db.metaByNum.get(String(f.id).padStart(3, '0'))) || null;
 
   function disposeLand() {
-    if (cartoonEarth) {
-      landGroup.remove(cartoonEarth);
-      cartoonEarth.traverse((child) => {
-        if (child.isMesh) {
-          if (child.geometry) child.geometry.dispose();
-          if (child.material) child.material.dispose();
-        }
-      });
-      cartoonEarth = null;
-    }
-    glbLoadPromise = null;
     for (const m of countryMeshes) {
       landGroup.remove(m);
       m.geometry.dispose();
@@ -365,11 +357,39 @@ const MAX_EDGE_RAD = 8 * DEG;
     disposeLand();
     labelAnchor.clear();
 
-    // Xây định tâm nhãn từ tất cả các feature (cần cho labels)
+    const radius = landRadius();
+
+    /* Bảng màu theo châu lục — phải tính trước khi tạo mesh. */
+    const geoms = db.topo50.objects.countries.geometries || [];
+    const regionOf = (i) => {
+      const m = db.metaByNum.get(String(geoms[i]?.id).padStart(3, '0'));
+      if (m?.region && contStart.has(m.region)) return m.region;
+      return (m?.name?.common || '') === 'Antarctica' ? 'Antarctic' : UNKNOWN_REGION;
+    };
+    colorIdx = assignColors(db.topo50, geoms, regionOf);
+
     let n = 0;
     for (const f of db.features) {
+      const geom = countryGeometry(f, radius);
+      if (!geom.getAttribute('position').count) continue;
+      // KHÔNG bật transparent khi opacity = 1: bật early-Z và loại bỏ
+      // việc phải sắp xếp trong suốt cho 241 mesh trên mỗi khung hình.
+      const mat = new THREE.MeshStandardMaterial({
+        color: palette[colorIdx.get(String(f.id)) ?? 0],
+        roughness: .50, metalness: 0, side: THREE.FrontSide,
+        transparent: false, depthWrite: true,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.userData.feature = f;
+      mesh.userData.base = mat.color.getStyle();
+      mesh.renderOrder = 2;
+      landGroup.add(mesh);
+      countryMeshes.push(mesh);
+      meshById.set(String(f.id), mesh);
+
       const m = metaFor(f);
       if (m) { const a = featureAnchor(f); if (a) labelAnchor.set(m.cca3, a); }
+
       if (++n % 24 === 0) {
         S.dirty = true;
         await new Promise(r => setTimeout(r, 0));
@@ -377,8 +397,32 @@ const MAX_EDGE_RAD = 8 * DEG;
       }
     }
 
-    // Tải model earth-cartoon GLB làm trái đất chính
-    await loadCartoonEarth();
+    const obj = db.topo50.objects.countries;
+    const coast = topojson.mesh(db.topo50, obj, (a, b) => a === b);
+    const borders = topojson.mesh(db.topo50, obj, (a, b) => a !== b);
+
+    coastWall = new THREE.Mesh(
+      coastWallGeometry(coast, OCEAN_R + .001, radius),
+      new THREE.MeshStandardMaterial({
+        color: 0x15485d, roughness: .88, metalness: 0,
+        side: THREE.DoubleSide, transparent: true, opacity: .96,
+      }));
+    coastWall.renderOrder = 1;
+    landGroup.add(coastWall);
+
+    coastLine = new THREE.LineSegments(lineGeometry(coast, radius + .0016),
+      dashMaterial(0x102f3b, .010, .008, .026));
+    coastLine.computeLineDistances();
+    coastLine.renderOrder = 3;
+    landGroup.add(coastLine);
+
+    borderLine = new THREE.LineSegments(lineGeometry(borders, radius + .0022),
+      dashMaterial(0x2c5f74, .006, .010, 0));
+    borderLine.renderOrder = 4;
+    landGroup.add(borderLine);
+
+    // Đặt cảnh vật 3D (asset B) lên các quốc gia.
+    await buildScenery();
 
     fitCacheCountry.clear();
     fitCacheContinent.clear();
@@ -386,24 +430,13 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.dirty = true;
   }
 
-  function loadCartoonEarth() {
-    if (glbLoadPromise) return glbLoadPromise;
-    glbLoadPromise = new Promise((resolve, reject) => {
-      const loader = new GLTFLoader();
-      loader.load(CARTOON_GLB, (gltf) => {
-        cartoonEarth = gltf.scene;
-        cartoonEarth.renderOrder = 2;
-        cartoonEarth.traverse((child) => {
-          if (child.isMesh) {
-            child.renderOrder = 2;
-          }
-        });
-        landGroup.add(cartoonEarth);
-        S.dirty = true;
-        resolve();
-      }, undefined, reject);
-    });
-    return glbLoadPromise;
+  let sceneryPromise = null;
+  function buildScenery() {
+    if (sceneryPromise) return sceneryPromise;
+    sceneryPromise = scenery.load()
+      .then(() => { S.dirty = true; })
+      .catch((e) => { console.warn('scenery', e); });
+    return sceneryPromise;
   }
 
   /* ---------- xích đạo, chí tuyến, lưới toạ độ ---------- */
@@ -551,8 +584,11 @@ const MAX_EDGE_RAD = 8 * DEG;
       if (!m.userData.feature) continue;
       const iso = metaFor(m.userData.feature)?.cca3;
       const isSel = sel && iso === sel;
-      m.material.color.set(m.userData.base);
-      m.visible = !dim || isSel;
+      // Giữ tất cả các nước còn nhìn thấy; nước khác chỉ bị làm mờ màu,
+      // giống bản v2.6 (không ẩn hoàn toàn).
+      m.visible = true;
+      if (dim && !isSel) m.material.color.set(0xd2dae0);
+      else m.material.color.set(m.userData.base);
       m.scale.setScalar(isSel ? (S.relief ? 1.006 : 1.003) : 1);
     }
     if (coastWall) coastWall.visible = !dim;
@@ -874,11 +910,12 @@ const MAX_EDGE_RAD = 8 * DEG;
       case 'atmo': atmosphere.visible = value; break;
       case 'geo': geoGroup.visible = value; break;
       case 'grid': gridGroup.visible = value; break;
+      case 'scenery': scenery.group.visible = value; break;
       case 'focus': applyFocus(); break;
       case 'relief':
         fitCacheCountry.clear();
         fitCacheContinent.clear();
-        return false; // GLB model không cần dựng lại khi đổi relief
+        return false; // đất dựng lại bằng mesh, cảnh vật giữ nguyên
     }
     S.dirty = true;
     return false;
@@ -933,6 +970,8 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     const dt = prevT ? Math.min((now - prevT) / 16.667, 3) : 1;
     prevT = now;
+
+    if (S.scenery && scenery.group.visible) scenery.update(dt * .0167, now * .001, camera.position.length());
 
     if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);

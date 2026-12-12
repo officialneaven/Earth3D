@@ -6,7 +6,7 @@
    2. Ô va chạm dùng kích thước THẬT của thẻ, không dùng hằng số ước lượng.
    3. Chỉ cập nhật style khi vị trí thực sự thay đổi, tránh reflow vô ích.
    ========================================================================== */
-import { viCountryName, db } from './data.js';
+import { viCountryName, db, flagHtml } from './data.js';
 
 export function createLabels({ host, globe }) {
   const nodes = new Map();      // iso3 -> element
@@ -35,7 +35,7 @@ export function createLabels({ host, globe }) {
     let w = widthCache.get(m.cca3);
     if (w) return w;
     d.style.display = 'flex';
-    d.querySelector('.f').textContent = m.flag || '';
+    d.querySelector('.f').innerHTML = flagHtml(m.cca2);
     d.querySelector('.t').textContent = viCountryName(m);
     w = d.offsetWidth || 120;
     widthCache.set(m.cca3, w);
