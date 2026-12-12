@@ -444,20 +444,44 @@ const MAX_EDGE_RAD = 8 * DEG;
   flightGroup.name = 'country-flight';
   world.add(flightGroup);
   const aircraft = new THREE.Group();
-  const planeMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, roughness: .55, metalness: .08 });
-  const wingMat = new THREE.MeshStandardMaterial({ color: 0xf2a93b, roughness: .6 });
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(.009, .013, .12, 8), planeMat);
+  const planeMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: .42, metalness: .12 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0xf2a93b, roughness: .48, metalness: .06 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x4cafd1, roughness: .24, metalness: .18 });
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(.009, .014, .22, 10), planeMat);
   fuselage.rotation.x = Math.PI / 2;
   aircraft.add(fuselage);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(.15, .008, .045), wingMat);
-  aircraft.add(wing);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(.062, .006, .022), wingMat);
-  tail.position.z = -.056;
-  aircraft.add(tail);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(.008, .027, .026), wingMat);
-  fin.position.set(0, .015, -.057);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(.011, .052, 10), planeMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.z = .132;
+  aircraft.add(nose);
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.009, 10, 8), glassMat);
+  cockpit.scale.set(.8, .58, 1.45);
+  cockpit.position.set(0, .011, .035);
+  aircraft.add(cockpit);
+
+  // Swept, tapered wing and tail-plane silhouettes replace the old blocky cross.
+  function addHorizontalWing(span, rootLead, rootTrail, tipLead, tipTrail, z = 0, material = wingMat) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-span * .12, rootLead);
+    shape.lineTo(-span * .5, tipLead);
+    shape.lineTo(-span * .5, tipTrail);
+    shape.lineTo(-span * .12, rootTrail);
+    shape.lineTo(span * .12, rootTrail);
+    shape.lineTo(span * .5, tipTrail);
+    shape.lineTo(span * .5, tipLead);
+    shape.lineTo(span * .12, rootLead);
+    shape.closePath();
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: .007, bevelEnabled: true, bevelSegments: 1, steps: 1, bevelSize: .0015, bevelThickness: .0015 });
+    geometry.rotateX(Math.PI / 2);
+    geometry.translate(0, .0035, z);
+    aircraft.add(new THREE.Mesh(geometry, material));
+  }
+  addHorizontalWing(.205, .052, -.025, -.012, -.032);
+  addHorizontalWing(.12, .02, -.016, -.012, -.025, -.092);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(.008, .028, .048), wingMat);
+  fin.position.set(0, .014, -.097);
   aircraft.add(fin);
-  aircraft.scale.setScalar(1.65);
+  aircraft.scale.setScalar(1.4);
   flightGroup.add(aircraft);
   const ambientFlights = [[35, 139, 1], [40, -74, -1], [51, 0, 1], [-23, -46, -1],
     [1, 104, 1], [25, 55, -1], [19, 72, 1], [48, 2, -1]];
@@ -1135,7 +1159,7 @@ const MAX_EDGE_RAD = 8 * DEG;
 
       // Smoothly swing into a centered chase-camera orbit, then keep the plane
       // ahead of the camera with its nose pointing along the route.
-      const chasePosition = position.clone().addScaledVector(radial, .38).addScaledVector(tangent, -.78);
+      const chasePosition = position.clone().addScaledVector(radial, .52).addScaledVector(tangent, -1.08);
       flight.cameraBlend = Math.min(1, flight.cameraBlend + dt * .016667 / 1.25);
       const blend = easeInOut(flight.cameraBlend);
       const chaseDirection = chasePosition.clone().normalize();
