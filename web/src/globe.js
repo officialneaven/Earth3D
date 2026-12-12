@@ -446,7 +446,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   const aircraft = new THREE.Group();
   const planeMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, roughness: .55, metalness: .08 });
   const wingMat = new THREE.MeshStandardMaterial({ color: 0xf2a93b, roughness: .6 });
-  const fuselage = new THREE.Mesh(new THREE.CapsuleGeometry(.012, .105, 4, 8), planeMat);
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(.009, .013, .12, 8), planeMat);
   fuselage.rotation.x = Math.PI / 2;
   aircraft.add(fuselage);
   const wing = new THREE.Mesh(new THREE.BoxGeometry(.15, .008, .045), wingMat);
