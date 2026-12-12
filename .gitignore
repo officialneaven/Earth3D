@@ -42,3 +42,7 @@ _crop_*.png
 _resp.js
 halo.png
 space.jpg
+# --- Nguồn tải về, không cần deploy ---
+3D/
+country-flags-main/
+.agents/
