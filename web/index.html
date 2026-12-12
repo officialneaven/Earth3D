@@ -56,7 +56,7 @@
   <button class="tbtn" id="btnSpace" aria-label="Chế độ không gian" aria-pressed="false">
     <svg viewBox="0 0 24 24"><path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8Z"/></svg>
   </button>
-  <button class="tbtn" id="btnReset" aria-label="Về góc nhìn đầu">
+  <button class="tbtn" id="btnReset" aria-label="Căn giữa máy bay hoặc về góc nhìn đầu">
     <svg viewBox="0 0 24 24"><path d="M4 10.4 12 3.8l8 6.6"/><path d="M6.5 9.4V20h11V9.4"/><path d="M10 20v-5.2h4V20"/></svg>
   </button>
 </header>
@@ -68,6 +68,11 @@
   <select id="flightTo" aria-label="Quốc gia điểm đến"></select>
   <button id="flightStart" type="button">Bay theo máy bay</button>
   <button id="flightStop" class="flightStop" type="button">Dừng theo dõi</button>
+</section>
+<section id="flightHud" class="flightHud" aria-live="polite" hidden>
+  <div class="flightHudHeading"><strong id="flightHudRoute">✈ Đang bay</strong><span id="flightHudTimer">20 giây</span></div>
+  <div id="flightHudProgress" class="flightHudProgress" role="progressbar" aria-label="Tiến độ chuyến bay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="flightHudFill"></span></div>
+  <button id="flightStopHud" type="button">Dừng chuyến bay</button>
 </section>
 
 <!-- ================= dock dưới ================= -->

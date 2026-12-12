@@ -457,6 +457,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   const fin = new THREE.Mesh(new THREE.BoxGeometry(.008, .027, .026), wingMat);
   fin.position.set(0, .015, -.057);
   aircraft.add(fin);
+  aircraft.scale.setScalar(1.65);
   flightGroup.add(aircraft);
   const ambientFlights = [[35, 139, 1], [40, -74, -1], [51, 0, 1], [-23, -46, -1],
     [1, 104, 1], [25, 55, -1], [19, 72, 1], [48, 2, -1]];
@@ -472,7 +473,29 @@ const MAX_EDGE_RAD = 8 * DEG;
     marker.userData.ambient = true;
     flightGroup.add(marker);
   }
+  aircraft.visible = false;
   let flight = null;
+  let flightReferenceAngle = null;
+  const flightPathSamples = 64;
+
+  function getFlightReferenceAngle() {
+    if (flightReferenceAngle !== null) return flightReferenceAngle;
+    const brunei = db.features.find(feature => metaFor(feature)?.cca3 === 'BRN');
+    const southKorea = db.features.find(feature => metaFor(feature)?.cca3 === 'KOR');
+    const from = brunei && featureAnchor(brunei);
+    const to = southKorea && featureAnchor(southKorea);
+    flightReferenceAngle = from && to
+      ? llv(from.lat, from.lon, 1).angleTo(llv(to.lat, to.lon, 1))
+      : 0.6087; // Fallback: Brunei–Seoul great-circle angle.
+    return Math.max(flightReferenceAngle, 0.01);
+  }
+
+  function pathDirection(a, rotation, angle, t) {
+    const direction = a.clone().applyQuaternion(rotation.clone().slerp(new THREE.Quaternion(), 1 - t));
+    // Keep arc route robust for near-antipodal routes and lift it above the terrain.
+    if (angle > Math.PI - .02) direction.copy(a).lerp(a.clone().applyQuaternion(rotation), t).normalize();
+    return direction;
+  }
 
   function startFlight(fromFeature, toFeature) {
     const start = featureAnchor(fromFeature), end = featureAnchor(toFeature);
@@ -480,26 +503,49 @@ const MAX_EDGE_RAD = 8 * DEG;
     const a = llv(start.lat, start.lon, 1).normalize();
     const b = llv(end.lat, end.lon, 1).normalize();
     const angle = a.angleTo(b);
+    if (angle < .001) return false;
     const rotation = new THREE.Quaternion().setFromUnitVectors(a, b);
     const points = [];
-    for (let i = 0; i <= 48; i++) {
-      const t = i / 48;
-      const direction = a.clone().applyQuaternion(rotation.clone().slerp(new THREE.Quaternion(), 1 - t));
-      // Keep arc route robust for near-antipodal routes and lift it above the terrain.
-      if (angle > Math.PI - .02) direction.copy(a).lerp(b, t).normalize();
-      points.push(direction.multiplyScalar(1.035 + Math.sin(Math.PI * t) * .17));
+    for (let i = 0; i <= flightPathSamples; i++) {
+      const t = i / flightPathSamples;
+      points.push(pathDirection(a, rotation, angle, t).multiplyScalar(1.035 + Math.sin(Math.PI * t) * .17));
     }
-    if (flightGroup.userData.route) {
-      flightGroup.remove(flightGroup.userData.route);
-      flightGroup.userData.route.geometry.dispose();
-      flightGroup.userData.route.material.dispose();
+    for (const key of ['route', 'trail']) {
+      const old = flightGroup.userData[key];
+      if (!old) continue;
+      flightGroup.remove(old);
+      old.geometry.dispose();
+      old.material.dispose();
+      delete flightGroup.userData[key];
     }
+    // The complete route stays faint; the bright trail grows behind the airplane
+    // so the animation reads as a journey rather than a line appearing by itself.
     const route = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, .0025, 5, false),
-      new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: .88 }));
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, .0017, 5, false),
+      new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: .16, depthWrite: false }));
+    const trailGeometry = new THREE.BufferGeometry();
+    const trailPositions = new Float32Array((flightPathSamples + 1) * 3);
+    const trailAttribute = new THREE.BufferAttribute(trailPositions, 3).setUsage(THREE.DynamicDrawUsage);
+    trailGeometry.setAttribute('position', trailAttribute);
+    trailGeometry.setDrawRange(0, 0);
+    const trail = new THREE.Line(trailGeometry,
+      new THREE.LineBasicMaterial({ color: 0xffc857, transparent: true, opacity: .96, depthWrite: false }));
+    route.renderOrder = 10;
+    trail.renderOrder = 11;
     flightGroup.userData.route = route;
-    flightGroup.add(route);
-    flight = { a, rotation, angle, t: 0, duration: Math.max(5, Math.min(12, angle * 4.2)), previous: null };
+    flightGroup.userData.trail = trail;
+    flightGroup.add(route, trail);
+
+    const referenceAngle = getFlightReferenceAngle();
+    const duration = THREE.MathUtils.clamp(angle / referenceAngle * 20, 4, 120);
+    const cameraDirection = camera.position.clone().normalize();
+    flight = {
+      a, b, rotation, angle, points, route, trail, trailPositions,
+      fromFeature, toFeature, t: 0, elapsed: 0, duration,
+      cameraStartDirection: cameraDirection,
+      cameraStartDistance: camera.position.length(), cameraBlend: 0,
+    };
+    aircraft.visible = true;
     tween = null;
     inertiaSpeed = 0;
     S.spin = false;
@@ -507,8 +553,18 @@ const MAX_EDGE_RAD = 8 * DEG;
     return true;
   }
 
+  function recenterFlight() {
+    if (!flight) { resetView(); return false; }
+    flight.cameraStartDirection.copy(camera.position).normalize();
+    flight.cameraStartDistance = camera.position.length();
+    flight.cameraBlend = 0;
+    S.dirty = true;
+    return true;
+  }
+
   function stopFlight() {
     flight = null;
+    aircraft.visible = false;
     resetView();
   }
 
@@ -1053,32 +1109,68 @@ const MAX_EDGE_RAD = 8 * DEG;
     requestAnimationFrame(frame);
     if (S.paused) { prevT = now; return; }
 
-    const dt = prevT ? Math.min((now - prevT) / 16.667, 3) : 1;
+    const frameSeconds = prevT ? Math.max(0, (now - prevT) / 1000) : 1 / 60;
+    const dt = Math.min(frameSeconds * 60, 3);
     prevT = now;
 
     if (S.scenery && scenery.group.visible) scenery.update(dt * .0167, now * .001, camera.position.length());
 
     if (flight) {
-      flight.t = Math.min(1, flight.t + dt * .016667 / flight.duration);
-      const turn = flight.rotation.clone().slerp(new THREE.Quaternion(), 1 - flight.t);
-      const direction = flight.a.clone().applyQuaternion(turn).normalize();
+      flight.elapsed += frameSeconds;
+      flight.t = Math.min(1, flight.elapsed / flight.duration);
+      const direction = pathDirection(flight.a, flight.rotation, flight.angle, flight.t).normalize();
       const tangentStep = flight.t < .998 ? .002 : -.002;
       const tangentT = THREE.MathUtils.clamp(flight.t + tangentStep, 0, 1);
-      const nextTurn = flight.rotation.clone().slerp(new THREE.Quaternion(), 1 - tangentT);
-      const next = flight.a.clone().applyQuaternion(nextTurn).normalize();
+      const next = pathDirection(flight.a, flight.rotation, flight.angle, tangentT).normalize();
       const tangentLocal = (tangentStep > 0 ? next.sub(direction) : direction.clone().sub(next)).normalize();
-      const radial = direction.clone().applyQuaternion(world.quaternion).normalize();
+      const radialLocal = direction.clone().normalize();
+      const radial = radialLocal.clone().applyQuaternion(world.quaternion).normalize();
       const tangent = tangentLocal.clone().applyQuaternion(world.quaternion).normalize();
-      const position = direction.clone().multiplyScalar(1.035 + Math.sin(Math.PI * flight.t) * .17)
-        .applyQuaternion(world.quaternion);
-      aircraft.position.copy(position);
-      const right = new THREE.Vector3().crossVectors(radial, tangent).normalize();
-      const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
-      aircraft.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
-      camera.position.copy(position).addScaledVector(radial, .46).addScaledVector(tangent, -.72);
-      camera.lookAt(position);
+      const localPosition = direction.clone().multiplyScalar(1.035 + Math.sin(Math.PI * flight.t) * .17);
+      const position = localPosition.clone().applyQuaternion(world.quaternion);
+      aircraft.position.copy(localPosition);
+      const rightLocal = new THREE.Vector3().crossVectors(radialLocal, tangentLocal).normalize();
+      const upLocal = new THREE.Vector3().crossVectors(tangentLocal, rightLocal).normalize();
+      aircraft.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rightLocal, upLocal, tangentLocal));
+
+      // Smoothly swing into a centered chase-camera orbit, then keep the plane
+      // ahead of the camera with its nose pointing along the route.
+      const chasePosition = position.clone().addScaledVector(radial, .38).addScaledVector(tangent, -.78);
+      flight.cameraBlend = Math.min(1, flight.cameraBlend + dt * .016667 / 1.25);
+      const blend = easeInOut(flight.cameraBlend);
+      const cameraDirection = flight.cameraStartDirection.clone().slerp(chasePosition.clone().normalize(), blend).normalize();
+      const cameraDistance = flight.cameraStartDistance + (chasePosition.length() - flight.cameraStartDistance) * blend;
+      camera.position.copy(cameraDirection.multiplyScalar(cameraDistance));
+      if (flight.cameraBlend >= 1) {
+        camera.position.lerp(chasePosition, 1 - Math.exp(-dt * .016667 * 7));
+      }
+      camera.lookAt(position.clone().addScaledVector(tangent, .14));
+
+      const endIndex = flight.t * flightPathSamples;
+      const fullPoints = Math.floor(endIndex);
+      let vertexCount = 0;
+      for (let i = 0; i <= fullPoints; i++) {
+        const point = flight.points[i];
+        const offset = vertexCount++ * 3;
+        flight.trailPositions[offset] = point.x;
+        flight.trailPositions[offset + 1] = point.y;
+        flight.trailPositions[offset + 2] = point.z;
+      }
+      if (fullPoints < flightPathSamples) {
+        const fraction = endIndex - fullPoints;
+        const point = flight.points[fullPoints].clone().lerp(flight.points[fullPoints + 1], fraction);
+        const offset = vertexCount++ * 3;
+        flight.trailPositions[offset] = point.x;
+        flight.trailPositions[offset + 1] = point.y;
+        flight.trailPositions[offset + 2] = point.z;
+      }
+      flight.trail.geometry.attributes.position.needsUpdate = true;
+      flight.trail.geometry.setDrawRange(0, vertexCount);
       S.dirty = true;
-      if (flight.t >= 1) flight = null;
+      if (flight.t >= 1) {
+        flight = null;
+        aircraft.visible = false;
+      }
     } else if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);
       const eased = easeInOut(t);
@@ -1167,7 +1259,9 @@ const MAX_EDGE_RAD = 8 * DEG;
   return {
     state: S,
     buildLand, select, clearSelection, goToIso, flyContinent, flyCountry,
-    startFlight, stopFlight,
+    startFlight, stopFlight, recenterFlight,
+    get flightProgress() { return flight?.t ?? null; },
+    get flightDurationSeconds() { return flight?.duration ?? null; },
     setLayer, setSpace, resetView, resize, refreshRect,
     project, cameraDistance, metaFor, startRipple, fitDistance, anchorFor, labelRadius,
     get iso() { return S.selectedIso; },
