@@ -33,6 +33,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: audit
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
       pages: write
@@ -55,3 +57,32 @@ jobs:
       - name: Deploy web app
         id: deployment
         uses: actions/deploy-pages@v4
+
+  browser-smoke:
+    name: Read live browser console
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          install-dependencies: true
+
+      - name: Install Puppeteer Core
+        run: npm install --no-save --ignore-scripts --no-package-lock puppeteer-core@24
+
+      - name: Open deployed site and report console
+        env:
+          BROWSER_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          URL: ${{ needs.deploy.outputs.page_url }}
+        run: node tools/console-check.mjs
