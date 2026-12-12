@@ -55,6 +55,8 @@ input{outline:none;-webkit-appearance:none;appearance:none}
 ul{margin:0;padding:0;list-style:none}
 svg{display:block;fill:currentColor}
 :focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:8px}
+.skip-link{position:absolute;left:-9999px;top:0;z-index:999;padding:8px 12px;background:#fff;color:#0f172a;border-radius:8px}
+.skip-link:focus{left:8px;top:8px}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{
