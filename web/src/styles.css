@@ -777,10 +777,10 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 #countryShade{
   position:fixed;inset:0;z-index:46;
   background:rgba(16,56,86,.32);
-  opacity:0;visibility:hidden;
+  opacity:0;visibility:hidden;pointer-events:none;
   transition:opacity .22s,visibility .22s;
 }
-#countryShade.open{opacity:1;visibility:visible}
+#countryShade.open{opacity:1;visibility:visible;pointer-events:auto}
 
 #countryDrawer{
   position:fixed;z-index:47;
