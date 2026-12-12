@@ -15,7 +15,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { llv, featureContains } from './geo.js';
 import { db } from './data.js';
 
-const GLB_URL = './src/earth-cartoon.glb';
+const GLB_URL = new URL('./earth-cartoon.glb', import.meta.url).href;
 
 /* Tên node thuộc lớp A (trái đất cartoon) — bỏ đi. */
 const EARTH_NODES = ['Oceano', 'tierra'];

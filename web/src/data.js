@@ -7,12 +7,13 @@
 /* Đường dẫn tương đối để WebViewAssetLoader phục vụ được trong APK.
    Chỉ liệt kê những tệp thật sự tồn tại — không có "dự phòng" ở đây,
    vì một asset không tồn tại sẽ hỏng im lặng lúc chạy. */
+const assetUrl = (relativePath) => new URL(relativePath, import.meta.url).href;
 export const ASSETS = {
-  // Resolve from the app document root so both `/` and GitHub Pages' `/Earth3D/`
-  // project subpath work. `../data` escaped the project base on Pages.
-  topo50: './data/countries-50m.json',
-  meta:   './data/countries.json',
-  wb:     './data/wb-snapshot.json',
+  // Resolve from this module, not the document URL, so project subpaths such
+  // as GitHub Pages `/Earth3D/` cannot escape the deployed site root.
+  topo50: assetUrl('../data/countries-50m.json'),
+  meta:   assetUrl('../data/countries.json'),
+  wb:     assetUrl('../data/wb-snapshot.json'),
 };
 
 /* Diện tích đất liền toàn thế giới (km²) — mốc để tính % số học. */
@@ -46,7 +47,7 @@ const displayNames = (typeof Intl !== 'undefined' && Intl.DisplayNames)
 /** Đường dẫn cờ SVG (thư mục web/flags, tính từ index.html). */
 export function flagSrc(iso2) {
   if (!iso2 || iso2.length !== 2) return '';
-  return `flags/${iso2.toLowerCase()}.svg`;
+  return assetUrl(`../flags/${iso2.toLowerCase()}.svg`);
 }
 
 /** Thẻ <img> cờ SVG; trả về 🌍 nếu không có mã. */
