@@ -966,6 +966,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.selectedIso = null;
     applyFocus();
     if (zoomOut && prev) flyContinent(prev);
+    onSelect?.(null, null);
   }
 
   /** Bay tới một nước theo mã ISO3 (dùng cho tìm kiếm và hỏi đáp). */
@@ -990,7 +991,11 @@ const MAX_EDGE_RAD = 8 * DEG;
       case 'atmo': atmosphere.visible = value; break;
       case 'geo': geoGroup.visible = value; break;
       case 'grid': gridGroup.visible = value; break;
-      case 'scenery': scenery.group.visible = value; break;
+      case 'scenery':
+        scenery.group.visible = value;
+        flightGroup.visible = value;
+        if (!value && flight) stopFlight();
+        break;
       case 'focus': applyFocus(); break;
       case 'relief':
         fitCacheCountry.clear();
