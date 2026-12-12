@@ -68,7 +68,8 @@ export async function boot() {
   // device speech engine until their individual offline files are added.
   let countryAudioFiles = {};
   try {
-    const audioResponse = await fetch('./audio/countries/index.json', { cache: 'force-cache' });
+    const audioResponse = await fetch(
+      new URL('../audio/countries/index.json', import.meta.url), { cache: 'force-cache' });
     if (audioResponse.ok) countryAudioFiles = (await audioResponse.json()).files || {};
   } catch { /* Keep voice features working with the local TTS fallback. */ }
 
@@ -609,7 +610,7 @@ export async function boot() {
     currentAudio = null;
     if (!file) { speak(name); return; }
 
-    const audio = new Audio(new URL(`./audio/countries/${file}`, document.baseURI));
+    const audio = new Audio(new URL(`../audio/countries/${file}`, import.meta.url));
     currentAudio = audio;
     const fallback = () => {
       if (currentAudio !== audio) return;
