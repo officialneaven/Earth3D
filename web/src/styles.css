@@ -92,7 +92,6 @@
 /* Đêm: chỉ đổi nền trời, thẻ vẫn trắng cho dễ đọc. */
 body.space{
   --sky:var(--color-12314b); --sky-2:var(--color-0b2338);
-  --ink:var(--ink); --ink-dim:var(--ink-dim); --ink-muted:var(--ink-muted);
 }
 
 /* ---------- 2. RESET ---------- */
@@ -368,8 +367,13 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
   border:1px solid var(--line);background:var(--swatch);
 }
 
-.voice-steps{padding-left:18px;line-height:1.6;font-size:14px}
+.voice-box{width:min(360px,100%);padding:var(--space-6)}
+.voice-box header{margin-bottom:var(--space-3)}
+.voice-box h2{font-size:var(--font-size-lg)}
+.voice-copy{margin:0 0 var(--space-5);color:var(--ink-dim);font-size:var(--font-size-sm);line-height:1.45}
 .voice-actions{display:flex;gap:var(--space-3);flex-wrap:wrap;margin-top:var(--space-4)}
+.voice-box .voice-actions{margin:0}
+.voice-box .pill{width:100%;min-height:var(--tap)}
 
 /* ---------- 9. HINT ---------- */
 #hint{
@@ -666,7 +670,7 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 /* Tấm chi tiết trượt từ đáy */
 #sheet{
   top:auto;left:50%;right:auto;bottom:0;
-  width:min(820px,100vw);height:min(74vh,720px);
+  width:min(820px,100vw);height:auto;max-height:min(74vh,720px);max-height:min(74dvh,720px);
   padding:var(--space-6) var(--space-7) calc(var(--space-7) + var(--sab));
   border-radius:22px 22px 0 0;
   transform:translate(-50%,calc(100% + var(--space-10)));
@@ -822,3 +826,8 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
   .tourToggle #tourIcon{display:none}
   .tourToggle #tourText{font-size:9px}
 }
+
+/* Compact TTS fallback dialog (keep these overrides after the generic modal). */
+.pbox.voice-box{width:min(360px,100%);padding:var(--space-6)}
+.pbox.voice-box header{margin-bottom:var(--space-3)}
+.pbox.voice-box h2{font-size:var(--font-size-lg)}

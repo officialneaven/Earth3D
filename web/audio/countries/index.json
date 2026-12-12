@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "locale": "vi-VN",
+  "files": {
+    "AFG": "AFG.mp3",
+    "ALA": "ALA.mp3",
+    "ALB": "ALB.mp3",
+    "DZA": "DZA.mp3",
+    "ASM": "ASM.mp3",
+    "AND": "AND.mp3",
+    "AGO": "AGO.mp3",
+    "AIA": "AIA.mp3",
+    "ATA": "ATA.mp3",
+    "ATG": "ATG.mp3"
+  }
+}

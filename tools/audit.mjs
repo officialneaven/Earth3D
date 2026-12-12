@@ -58,6 +58,28 @@ for (const [cssPath, css] of cssTexts) {
   for (const match of css.matchAll(/var\((--[\w-]+)/g)) {
     if (!cssVars.has(match[1])) failures.push(`${name}: undefined design token ${match[1]}`);
   }
+  for (const match of css.matchAll(/(--[\w-]+)\s*:\s*var\((--[\w-]+)/g)) {
+    if (match[1] === match[2]) failures.push(`${name}: self-referential design token ${match[1]}`);
+  }
+}
+
+const audioIndexPath = join(WEB, 'audio', 'countries', 'index.json');
+let audioCount = 0;
+if (statSync(audioIndexPath, { throwIfNoEntry: false })?.isFile()) {
+  try {
+    const audioIndex = JSON.parse(readFileSync(audioIndexPath, 'utf8'));
+    const entries = Object.entries(audioIndex.files || {});
+    audioCount = entries.length;
+    for (const [iso3, file] of entries) {
+      if (!/^[A-Z]{3}$/.test(iso3) || typeof file !== 'string' || file !== `${iso3}.mp3`) {
+        failures.push(`web/audio/countries/index.json: invalid audio entry for ${iso3}`);
+      } else if (!existsLocal(audioIndexPath, file)) {
+        failures.push(`web/audio/countries/index.json: missing clip ${file}`);
+      }
+    }
+  } catch (error) {
+    failures.push(`web/audio/countries/index.json: ${error.message}`);
+  }
 }
 
 const lfsPointers = [...walk(WEB)].filter(path => {
@@ -72,7 +94,7 @@ if (lfsPointers.length) {
   warnings.push(`${lfsPointers.length} Git LFS pointer(s) have no binary payload; examples: ${examples}.`);
 }
 
-console.log(`Audited ${sources.length} JavaScript modules, index.html, and ${stylesheets.length} stylesheets.`);
+console.log(`Audited ${sources.length} JavaScript modules, index.html, ${stylesheets.length} stylesheets, and ${audioCount} country audio clips.`);
 for (const warning of warnings) console.warn(`WARN: ${warning}`);
 for (const failure of failures) console.error(`FAIL: ${failure}`);
 if (failures.length) process.exitCode = 1;
