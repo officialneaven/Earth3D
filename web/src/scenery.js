@@ -188,14 +188,14 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
       { scaleMin: .8, scaleMax: 1.55, maxLat: 66, coastBuffer: .55,
         colors: { h: .29, hSpread: .1, s: .58, sSpread: .2, l: .39, lSpread: .17 } }));
 
-    const mountainCount = 220;
+    const mountainCount = 80;
     decor.add(addInstances('mountains', rockGeo,
       new THREE.MeshStandardMaterial({ color: 0x9a7955, roughness: 1, flatShading: true }), mountainCount,
-      { scaleMin: .75, scaleMax: 1.8, maxLat: 78, coastBuffer: 1.15,
+      { scaleMin: .55, scaleMax: 1.25, maxLat: 78, coastBuffer: 1.15,
         colors: { h: .105, hSpread: .08, s: .3, sSpread: .2, l: .43, lSpread: .2 } }));
     decor.add(addInstances('mountain-snowcaps', snowGeo,
-      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), 100,
-      { scaleMin: .75, scaleMax: 1.4, maxLat: 78, coastBuffer: 1.15,
+      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), 32,
+      { scaleMin: .55, scaleMax: 1.05, maxLat: 78, coastBuffer: 1.15,
         colors: { h: .1, hSpread: .04, s: .08, sSpread: .05, l: .93, lSpread: .06 } }));
 
     return decor;

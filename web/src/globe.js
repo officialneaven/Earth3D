@@ -1031,6 +1031,11 @@ const MAX_EDGE_RAD = 8 * DEG;
   function select(f) {
     const m = metaFor(f);
     if (!m) return;
+    if (S.selectedIso === m.cca3) {
+      clearSelection(false);
+      resetView();
+      return;
+    }
     S.selected = f;
     S.selectedIso = m.cca3;
     applyFocus();

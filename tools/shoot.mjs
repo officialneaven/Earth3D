@@ -83,13 +83,22 @@ try {
   steps.cardShown = await page.$eval('#card', e => e.classList.contains('show'));
   steps.cardName = await page.$eval('#cName', e => e.textContent);
 
-  await page.click('#btnDetail');
-  await sleep(500);
-  await shot('03-sheet');
-  steps.sheetOpen = await page.$eval('#sheet', e => e.classList.contains('open'));
-
-  await page.click('#closeSheet');
+  await page.click('#btnCardClose');
   await sleep(300);
+  steps.cardCleared = await page.$eval('#card', e => !e.classList.contains('show'));
+  steps.detailPanelRemoved = await page.evaluate(() => !document.querySelector('#sheet, .tabs'));
+
+  await page.click('#btnCountries');
+  await page.waitForFunction(() => document.querySelectorAll('.countryAudio').length > 200, { timeout: 15000 });
+  steps.countryAudioButtons = await page.$$eval('.countryAudio', buttons => buttons.length);
+  await page.click('.countryRow');
+  await sleep(500);
+  steps.listSelectionShown = await page.$eval('#card', e => e.classList.contains('show'));
+  await page.click('#btnCountries');
+  await page.click('.countryRow.active');
+  await sleep(500);
+  steps.activeCountryToggledOff = await page.$eval('#card', e => !e.classList.contains('show'));
+  await shot('03-country-toggle');
 
   await page.click('#btnQuiz');
   await sleep(600);

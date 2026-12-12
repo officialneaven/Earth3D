@@ -1,10 +1,10 @@
 /* ============================================================================
-   ui.js — nối DOM với globe, tìm kiếm, tấm chi tiết và các công tắc.
+   ui.js — nối DOM với quả địa cầu, danh sách quốc gia, âm thanh và công tắc.
    Giao diện ưu tiên ICON: mọi nút đều là icon, chữ chỉ xuất hiện khi cần
-   (nhãn nước, số liệu, tab). Thiết kế COSMIC EXPLORATION cho OPPO Find N5 ngang.
+   (nhãn nước, số liệu). Thiết kế COSMIC EXPLORATION cho OPPO Find N5 ngang.
    ========================================================================== */
 import {
-  db, loadAll, viCountryName, viRegionName, continentName, flagEmoji, flagHtml, WORLD_LAND,
+  db, loadAll, viCountryName, viRegionName, continentName, flagHtml,
 } from './data.js';
 import { createGlobe } from './globe.js';
 import { createLabels } from './labels.js';
@@ -14,11 +14,11 @@ import { llv } from './geo.js';
 import { initCosmicBackground, showSelectionRing, staggerEntrance, hideAllPanels } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
+const SPEAKER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>';
 const nf = new Intl.NumberFormat('vi-VN');
 const nfc = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 
 const fmtInt = (n) => Number.isFinite(n) ? nf.format(Math.round(n)) : '—';
-const fmt1 = (n) => Number.isFinite(n) ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(n) : '—';
 
 /** Rút gọn số lớn cho thẻ nhỏ: 1,4 tỷ / 331 nghìn / 88,9 triệu */
 function human(n) {
@@ -28,12 +28,6 @@ function human(n) {
   if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + ' nghìn';
   return fmtInt(n);
 }
-const money = (n) => !Number.isFinite(n) ? '—'
-  : n >= 1e12 ? '$' + (n / 1e12).toFixed(n >= 1e13 ? 1 : 2) + ' nghìn tỷ'
-  : n >= 1e9 ? '$' + (n / 1e9).toFixed(n >= 1e10 ? 1 : 2) + ' tỷ'
-  : n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + ' triệu'
-  : '$' + fmtInt(n);
-
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const set = (el, v) => { if (el) el.textContent = (v === undefined || v === null || v === '') ? '—' : v; };
@@ -110,14 +104,12 @@ export async function boot() {
           }
         }
         renderCard(null);
-        renderSheet(null);
         labels.clear();
         syncCountryHighlight();
         return;
       }
-      // Keep only one country surface open; don't stack a quick card and detail sheet.
-      renderCard(null);
-      renderSheet(m);
+      // One selected country is shown in the compact card; selecting it again clears it.
+      renderCard(m);
       if (m) addStamp(m);
       labels.clear();
       syncCountryHighlight();
@@ -292,7 +284,16 @@ export async function boot() {
         + '<span class="cname">' + esc(viCountryName(m)) + '</span>'
         + '<span class="ccode">' + esc(m.cca2 || m.cca3) + '</span>'
         + '<span class="ccheck" aria-hidden="true">✓</span>';
-      group.appendChild(row);
+      const item = document.createElement('div');
+      item.className = 'countryItem';
+      const audioButton = document.createElement('button');
+      audioButton.type = 'button';
+      audioButton.className = 'countryAudio';
+      audioButton.dataset.iso = m.cca3;
+      audioButton.setAttribute('aria-label', `Nghe tên ${viCountryName(m)}`);
+      audioButton.innerHTML = SPEAKER_ICON;
+      item.append(row, audioButton);
+      group.appendChild(item);
       countryRows.set(m.cca3, row);
     }
     if (!rows.length) {
@@ -370,7 +371,6 @@ export async function boot() {
     const spinInput = $('swSpin');
     if (spinInput) spinInput.checked = false;
     prefs.spin = false; savePrefs();
-    $('sheet').classList.remove('open');
     openCountryDrawer(false);
     if (globe.iso) scheduleTour(); else nextTour();
   }
@@ -432,7 +432,6 @@ export async function boot() {
     btnFlights.setAttribute('aria-expanded', 'false');
     if (globe.iso) globe.clearSelection(false);
     renderCard(null);
-    renderSheet(null);
     globe.stopFlight();
     gameMenu.hidden = false;
     gameMenu.setAttribute('aria-hidden', 'false');
@@ -511,6 +510,12 @@ export async function boot() {
   countryShade.onclick = () => openCountryDrawer(false);
   countryFilter.oninput = () => renderCountryList();
   countryList.onclick = (e) => {
+    const audioButton = e.target.closest('.countryAudio');
+    if (audioButton) {
+      e.stopPropagation();
+      speakCountry(db.metaBy3.get(audioButton.dataset.iso));
+      return;
+    }
     const row = e.target.closest('.countryRow');
     if (row) {
       openCountryDrawer(false);
@@ -586,9 +591,6 @@ export async function boot() {
     const card = $('card');
     if (!m) {
       card.classList.remove('show');
-      document.body.classList.remove('sheetOpen');
-      $('sheet').classList.remove('open');
-      $('sheet').setAttribute('aria-hidden', 'true');
       return;
     }
     $('cFlag').innerHTML = flagHtml(m.cca2);
@@ -602,88 +604,6 @@ export async function boot() {
 
     card.classList.add('show');
     addStamp(m);
-  }
-
-  /* ---------- tấm chi tiết (trượt từ phải) ---------- */
-  function renderSheet(m) {
-    const sheet = $('sheet');
-    if (!m) {
-      sheet.classList.remove('open');
-      sheet.setAttribute('aria-hidden', 'true');
-      document.body.classList.remove('sheetOpen');
-      return;
-    }
-
-    $('sFlag').innerHTML = flagHtml(m.cca2);
-    $('sName').textContent = viCountryName(m);
-    $('sOff').textContent = m.translations?.vie?.official || m.name?.official || m.name?.common || '—';
-
-    // Tổng quan
-    const pop = db.wb.pop.get(m.cca3);
-    const gdp = db.wb.gdp.get(m.cca3);
-    const ar = db.areaRank.get(m.cca3);
-    set($('area'), fmtInt(m.area) + ' km²');
-    set($('arank'), ar ? `#${ar} TG` : '—');
-    set($('pop'), pop ? fmtInt(pop.v) : '—');
-    set($('prank'), db.wbRank.pop?.get(m.cca3) ? `#${db.wbRank.pop.get(m.cca3)}` : '—');
-    set($('gdp'), gdp ? money(gdp.v) : '—');
-    set($('grank'), db.wbRank.gdp?.get(m.cca3) ? `#${db.wbRank.gdp.get(m.cca3)}` : '—');
-    const pc = gdp && pop ? gdp.v / pop.v : null;
-    set($('gdppc'), pc ? money(pc) : '—');
-    set($('gyear'), gdp ? String(gdp.y) : '—');
-
-    $('vCapital').innerHTML = (m.capital || []).join(', ') || '<span class="chip">—</span>';
-    set($('vContinent'), continentName(m));
-    set($('vRegion'), [viRegionName(m.region), viRegionName(m.subregion)].filter(Boolean).join(' · '));
-    set($('vIso'), [m.cca2, m.cca3, m.ccn3].filter(Boolean).join(' · '));
-    $('vCurrency').innerHTML = chips(Object.keys(m.currencies || {}));
-    $('vLang').innerHTML = chips(Object.values(m.languages || {}));
-
-    // Địa lý
-    const nb = (m.borders || []).length;
-    set($('vDensity'), fmtInt(m.area / (pop?.v || 1)));
-    set($('vNeighbors'), nb);
-    set($('vIsland'), m.landlocked ? 'Nội lục' : nb === 0 ? 'Không giáp nước' : 'Có giáp nước');
-    set($('vCross'), crossEquator(m) ? 'Có' : 'Không');
-    set($('vEqDist'), m.latlng?.length ? fmtInt(Math.abs(m.latlng[0]) * 111.32) + ' km' : '—');
-    set($('vHemi'), hemiName(m));
-    set($('vCoords'), m.latlng?.length
-      ? Number(m.latlng[0]).toFixed(2) + '°, ' + Number(m.latlng[1]).toFixed(2) + '°' : '—');
-    $('vBorders').innerHTML = chips((m.borders || []).map(c => {
-      const x = db.metaBy3.get(c); return x ? viCountryName(x) : c;
-    }));
-    $('vTld').innerHTML = chips(m.tld || []);
-    $('vCalling').innerHTML = chips((m.idd?.suffixes || []).slice(0, 5).map(s => (m.idd?.root || '+') + s));
-
-    // Kinh tế
-    set($('vGgr'), db.wbRank.gdp?.get(m.cca3) ? `#${db.wbRank.gdp.get(m.cca3)}` : '—');
-    set($('vGshare'), gdp && db.world.gdp ? (gdp.v / db.world.gdp * 100).toFixed(1) + '% GDP TG' : '—');
-    set($('vPgr'), db.wbRank.pop?.get(m.cca3) ? `#${db.wbRank.pop.get(m.cca3)}` : '—');
-    set($('vPshare'), pop && db.world.pop ? (pop.v / db.world.pop * 100).toFixed(1) + '% dân TG' : '—');
-    set($('vAgr'), ar ? `#${ar}` : '—');
-    set($('vAshare'), (m.area / WORLD_LAND * 100).toFixed(2) + '% đất liền');
-    set($('vGrowth'), fmt1(db.wb.growth.get(m.cca3)?.v) + '%');
-
-    // Xã hội
-    set($('vLife'), fmt1(db.wb.life.get(m.cca3)?.v) + ' năm');
-    set($('vUrban'), fmt1(db.wb.urban.get(m.cca3)?.v) + '%');
-    set($('vForest'), fmt1(db.wb.forest.get(m.cca3)?.v) + '%');
-    set($('vDemonym'), m.demonyms?.vie?.m || m.demonyms?.eng?.m || m.demonym || '—');
-
-    sheet.classList.add('open');
-    sheet.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('sheetOpen');
-  }
-
-  /** Các nước bị xích đạo cắt ngang (danh sách tĩnh vì hình học đã ổn định). */
-  const EQ_CROSS = new Set(['ID', 'BR', 'EC', 'CO', 'GQ', 'KI', 'SO', 'PG',
-    'MZ', 'UG', 'GA', 'CD', 'PE', 'VE', 'CR', 'AU', 'MN']);
-  const crossEquator = (m) => EQ_CROSS.has(m.cca3);
-
-  function hemiName(m) {
-    if (!m?.latlng?.length) return '—';
-    const [a, b] = m.latlng;
-    return (a >= 0 ? 'Bắc' : 'Nam') + ' · ' + (b >= 0 ? 'Đông' : 'Tây');
   }
 
 /* ---------- tìm kiếm ---------- */
@@ -714,15 +634,18 @@ export async function boot() {
       results.innerHTML = '<div class="resEmpty">Không tìm thấy quốc gia này</div>';
     } else {
       results.innerHTML = '<ul>' + rows.map(m =>
-        `<li><button class="res" data-iso="${m.cca3}">
+        `<li class="resItem"><button class="res" data-iso="${m.cca3}">
            <span class="fl">${flagHtml(m.cca2)}</span>
            <span class="nm">${markHit(viCountryName(m), q)}</span>
            <span class="sub">${esc(continentName(m))}</span>
-         </button></li>`).join('') + '</ul>';
+         </button><button class="resAudio" data-iso="${m.cca3}" aria-label="Nghe tên ${esc(viCountryName(m))}">${SPEAKER_ICON}</button></li>`).join('') + '</ul>';
     }
     resIdx = -1;
     results.classList.add('show');
     searchInput.setAttribute('aria-expanded', 'true');
+    results.querySelectorAll('.resAudio').forEach(button => {
+      button.onclick = () => speakCountry(db.metaBy3.get(button.dataset.iso));
+    });
     results.querySelectorAll('.res').forEach(b => {
       b.onclick = () => {
         searchInput.value = '';
@@ -861,14 +784,10 @@ export async function boot() {
     if (globe.flightProgress !== null) globe.recenterFlight();
     else globe.resetView();
     renderCard(null);
-    renderSheet(null);
     labels.clear();
   };
   $('btnQuiz').onclick = openGameMenu;
-  $('btnDetail').onclick = () => {
-    const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
-    if (m) renderSheet(m);
-  };
+  $('btnCardClose').onclick = () => { globe.clearSelection(false); globe.resetView(); };
   const voiceHelp = $('voiceHelp');
   const voiceMessage = $('voiceHelpMessage');
   let currentUtterance = null;
@@ -913,7 +832,6 @@ export async function boot() {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) speakCountry(m);
   };
-  $('closeSheet').onclick = () => renderSheet(null);
 
   // Chạm ra ngoài thì đóng mọi bảng bật lên.
   document.addEventListener('pointerdown', (e) => {
@@ -1038,23 +956,13 @@ export async function boot() {
   applySpace(!!prefs.space);
   btnSpace.onclick = () => applySpace(!document.body.classList.contains('space'));
 
-  /* ---------- tab trong tấm chi tiết ---------- */
-  document.querySelectorAll('.tab').forEach(b => {
-    b.onclick = () => {
-      document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-      document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      $('p-' + b.dataset.t)?.classList.add('active');
-    };
-  });
-
   /* ---------- phím tắt ---------- */
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || quiz.isOpen || !gameMenu.hidden) return;
     const k = e.key.toLowerCase();
     if (k === '/') { e.preventDefault(); searchInput.focus(); }
     else if (k === 'r') randomCountry();
-    else if (k === 'h') globe.resetView(), renderCard(null), renderSheet(null);
+    else if (k === 'h') globe.clearSelection(false), globe.resetView(), renderCard(null);
     else if (k === 'l') $('btnLegend').click();
     else if (k === 'y') $('btnLayers').click();
     else if (k === 'q') openGameMenu();
@@ -1065,7 +973,6 @@ export async function boot() {
   window.__earthBack = () => {
     if (!gameMenu.hidden) { closeGameMenu(); return true; }
     if (quiz.isOpen) { quiz.hide(); return true; }
-    if ($('sheet').classList.contains('open')) { renderSheet(null); return true; }
     if ($('card').classList.contains('show')) { renderCard(null); return true; }
     return false;
   };

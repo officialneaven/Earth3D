@@ -175,8 +175,8 @@
     <div><em>Thủ đô</em><b id="cCap">—</b></div>
   </div>
   <div class="cacts">
-    <button id="btnDetail" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/></svg>Chi tiết</button>
-    <button id="btnSpeak" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>Nghe</button>
+    <button id="btnSpeak" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>Nghe tên</button>
+    <button id="btnCardClose" class="pill" aria-label="Bỏ chọn quốc gia">Bỏ chọn</button>
   </div>
 </section>
 
@@ -203,81 +203,6 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5.5a1.5 1.5 0 013 0v6a1.5 1.5 0 01-3 0v-6zm0 8.5a1.5 1.5 0 013 0 1.5 1.5 0 01-3 0zM12 2a10 10 0 00-8 16l1.4-1.4a8 8 0 1113.2 0L20 18A10 10 0 0012 2z"/></svg>
   <span>Kéo để xoay · 2 ngón để phóng · Chạm nước để xem</span>
 </div>
-<!-- ================= tấm chi tiết (trượt từ phải) ================= -->
-<aside id="sheet" aria-hidden="true">
-  <div class="sgrip"></div>
-  <header class="shead">
-    <span id="sFlag" class="sflag">🌍</span>
-    <span class="smeta">
-      <b id="sName">—</b>
-      <i id="sOff"></i>
-    </span>
-    <button id="closeSheet" class="icobtn close" aria-label="Đóng">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
-    </button>
-  </header>
-
-  <div class="kpis">
-    <div><em>Diện tích</em><b id="area">—</b><i id="arank"></i></div>
-    <div><em>Dân số</em><b id="pop">—</b><i id="prank"></i></div>
-    <div><em>GDP</em><b id="gdp">—</b><i id="grank"></i></div>
-    <div><em>GDP/người</em><b id="gdppc">—</b><i id="gyear"></i></div>
-  </div>
-
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-t="tong" role="tab">Tổng quan</button>
-    <button class="tab" data-t="dia" role="tab">Địa lý</button>
-    <button class="tab" data-t="kinh" role="tab">Kinh tế</button>
-    <button class="tab" data-t="xa" role="tab">Xã hội</button>
-  </nav>
-
-  <div class="panels">
-    <div class="panel active" id="p-tong" role="tabpanel">
-      <dl class="rows">
-        <dt>Thủ đô</dt><dd id="vCapital">—</dd>
-        <dt>Châu lục</dt><dd id="vContinent">—</dd>
-        <dt>Khu vực</dt><dd id="vRegion">—</dd>
-        <dt>Mã ISO</dt><dd id="vIso">—</dd>
-        <dt>Tiền tệ</dt><dd id="vCurrency">—</dd>
-        <dt>Ngôn ngữ</dt><dd id="vLang">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-dia" role="tabpanel">
-      <dl class="rows">
-        <dt>Mật độ</dt><dd id="vDensity">—</dd>
-        <dt>Láng giềng</dt><dd id="vNeighbors">—</dd>
-        <dt>Giáp biển</dt><dd id="vIsland">—</dd>
-        <dt>Qua xích đạo</dt><dd id="vCross">—</dd>
-        <dt>Cách xích đạo</dt><dd id="vEqDist">—</dd>
-        <dt>Bán cầu</dt><dd id="vHemi">—</dd>
-        <dt>Toạ độ</dt><dd id="vCoords">—</dd>
-        <dt>Tên miền</dt><dd id="vTld">—</dd>
-        <dt>Mã điện thoại</dt><dd id="vCalling">—</dd>
-        <dt>Nước láng giềng</dt><dd id="vBorders">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-kinh" role="tabpanel">
-      <dl class="rows">
-        <dt>Hạng GDP</dt><dd id="vGgr">—</dd>
-        <dt>Sản phẩm</dt><dd id="vGshare">—</dd>
-        <dt>Hạng dân số</dt><dd id="vPgr">—</dd>
-        <dt>Dân cố</dt><dd id="vPshare">—</dd>
-        <dt>Hạng diện tích</dt><dd id="vAgr">—</dd>
-        <dt>Tỉ trọng đất</dt><dd id="vAshare">—</dd>
-        <dt>Tăng trưởng</dt><dd id="vGrowth">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-xa" role="tabpanel">
-      <dl class="rows">
-        <dt>Tuổi thọ</dt><dd id="vLife">—</dd>
-        <dt>Đô thị hoá</dt><dd id="vUrban">—</dd>
-        <dt>Rừng</dt><dd id="vForest">—</dd>
-        <dt>Tên dân</dt><dd id="vDemonym">—</dd>
-      </dl>
-    </div>
-  </div>
-</aside>
-
 <!-- ================= chế độ hỏi đáp ================= -->
 <div id="quiz" class="quiz" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Hỏi đáp">
   <header class="qhead">
