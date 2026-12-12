@@ -329,7 +329,7 @@ export async function boot() {
         return m?.region === reg || (reg === 'Antarctic' && m?.name?.common === 'Antarctica');
       }).length;
       if (!n) return '';
-      return `<div><i style="background:${palette[base]}"></i>${LEGEND_VI[reg]}</div>`;
+      return `<div><i style="--swatch:${palette[base]}"></i>${LEGEND_VI[reg]}</div>`;
     }).join('');
   }
 

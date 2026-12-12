@@ -63,7 +63,7 @@ export function createGlobe({ stage, onSelect }) {
   world.add(waterGroup, landGroup, envGroup, overlayGroup);
 
   /* Cảnh vật 3D: asset (B) của earth-cartoon, gắn theo từng quốc gia. */
-  const scenery = createScenery();
+  const scenery = createScenery({ getSurfaceRadius: () => landRadius() });
   world.add(scenery.group);
 
 /* ---------- mặt nước ---------- */
@@ -589,7 +589,8 @@ const MAX_EDGE_RAD = 8 * DEG;
       m.visible = true;
       if (dim && !isSel) m.material.color.set(0xd2dae0);
       else m.material.color.set(m.userData.base);
-      m.scale.setScalar(isSel ? (S.relief ? 1.006 : 1.003) : 1);
+      // Keep every country on the same radial surface. Scaling only the
+      // selected mesh made it rise above its coast and scenery at close zoom.
     }
     if (coastWall) coastWall.visible = !dim;
     if (coastLine) coastLine.visible = !dim;
@@ -696,12 +697,16 @@ const MAX_EDGE_RAD = 8 * DEG;
   const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
   function flyTo(anchor, dist, dur = 900) {
+    // Freeze residual drag/spin before computing the destination. Otherwise the
+    // globe can keep rotating after the camera has been aimed at the old center.
+    inertiaSpeed = 0;
+    S.spin = false;
+    const orientation = world.quaternion.clone();
     tween = {
       t0: performance.now(), dur,
       from: camera.position.clone(),
-      to: llv(anchor.lat, anchor.lon, dist).applyQuaternion(world.quaternion.clone()),
+      to: llv(anchor.lat, anchor.lon, dist).applyQuaternion(orientation),
     };
-    S.spin = false;
     S.dirty = true;
   }
 
@@ -725,8 +730,10 @@ const MAX_EDGE_RAD = 8 * DEG;
     tween = {
       t0: performance.now(), dur: 650,
       from: camera.position.clone(), to: new THREE.Vector3(0, 0, fitDistance()),
+      worldFrom: world.quaternion.clone(),
+      worldTo: new THREE.Quaternion(),
     };
-    world.quaternion.identity();
+    inertiaSpeed = 0;
     S.dirty = true;
   }
 /* ============================================================================
@@ -975,7 +982,9 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);
-      camera.position.lerpVectors(tween.from, tween.to, easeInOut(t));
+      const eased = easeInOut(t);
+      camera.position.lerpVectors(tween.from, tween.to, eased);
+      if (tween.worldFrom && tween.worldTo) world.quaternion.slerpQuaternions(tween.worldFrom, tween.worldTo, eased);
       camera.lookAt(0, 0, 0);
       if (t >= 1) tween = null;
       S.dirty = true;

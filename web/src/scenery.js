@@ -185,7 +185,7 @@ function splitLandComponents(mesh) {
   return keptComp;
 }
 
-export function createScenery() {
+export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
   const group = new THREE.Group();
   group.name = 'scenery';
   let mixer = null;
@@ -254,16 +254,24 @@ export function createScenery() {
         h.position.set(0, 0, 0);
       } else {
         h.position.copy(child.position);
+        // Assets are authored just above the original sphere. Keep their
+        // pivots outside the real land surface after removing the old global
+        // 0.985 shrink that pushed them below land at close zoom.
+        const minAnchorRadius = getSurfaceRadius() + 0.016;
+        if (h.position.lengthSq() > 1e-4 && h.position.length() < minAnchorRadius) {
+          h.position.setLength(minAnchorRadius);
+        }
       }
       child.position.set(0, 0, 0);
+      h.userData.zoomScaleSafe = !animatedNames.has(child.name) && h.position.lengthSq() > 1e-4;
       h.add(child);
       root.add(h);
       holders.push(h);
     }
 
     group.add(root);
-    // Bố cục gốc vẽ cho quả cầu bán kính ~1.02; hạ nhẹ để asset sát mặt cầu.
-    group.scale.setScalar(.985);
+    // Keep scenery in the same unit sphere as the land and ocean meshes.
+    group.scale.setScalar(1);
 
     if (gltf.animations?.length) {
       mixer = new THREE.AnimationMixer(root);
@@ -283,18 +291,21 @@ export function createScenery() {
         if (c.position && c.position.length() > 0.01) {
           const worldPos = h.position.clone().add(c.position);
           const r = worldPos.length();
-          if (r > 0 && r < 1.0) {
-            const target = worldPos.clone().setLength(1.0);
+          const surface = getSurfaceRadius() + 0.016;
+          if (r > 0 && r < surface) {
+            const target = worldPos.clone().setLength(surface);
             c.position.copy(target.sub(h.position));
           }
         }
       }
     }
-    // Toàn bộ cụm quay rất chậm quanh trục đứng (tắt nếu user muốn ít chuyển động).
-    group.rotation.y = reduceMotion ? 0 : Math.sin(t * .08) * .04;
-    // Nhìn gần thì thu cả cụm lại, tránh asset phình to che bản đồ.
-    const k = Math.min(1, Math.max(.55, camDist / 3.2));
-    for (const h of holders) h.scale.setScalar(k);
+    // Scenery shares the geographic frame with the land. An independent wobble
+    // visibly drifted trees/buildings away from their countries while zooming.
+    group.rotation.set(0, 0, 0);
+    // Shrink only anchored static props around their own pivot. Scaling a root
+    // animated around the globe origin pulled it inward through the surface.
+    const k = Math.min(1, Math.max(.72, camDist / 3.2));
+    for (const h of holders) h.scale.setScalar(h.userData.zoomScaleSafe ? k : 1);
   }
 
   return { group, load, update };

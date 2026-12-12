@@ -41,6 +41,18 @@ const VI_OVERRIDE = {
 const displayNames = (typeof Intl !== 'undefined' && Intl.DisplayNames)
   ? new Intl.DisplayNames(['vi'], { type: 'region' }) : null;
 
+/** Đường dẫn cờ SVG (thư mục web/flags, tính từ index.html). */
+export function flagSrc(iso2) {
+  if (!iso2 || iso2.length !== 2) return '';
+  return `flags/${iso2.toLowerCase()}.svg`;
+}
+
+/** Thẻ <img> cờ SVG; trả về 🌍 nếu không có mã. */
+export function flagHtml(iso2, cls = 'flag') {
+  const s = flagSrc(iso2);
+  return s ? `<img class="${cls}" src="${s}" alt="" loading="lazy" decoding="async">` : '🌍';
+}
+
 /** Cờ emoji từ mã ISO2; trả về 🌍 nếu mã không hợp lệ. */
 export function flagEmoji(iso2) {
   if (!iso2 || iso2.length !== 2) return '🌍';

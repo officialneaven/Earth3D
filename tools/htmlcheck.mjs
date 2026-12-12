@@ -1,12 +1,11 @@
 /* Kiểm tra cấu trúc HTML: các phần tử UI có nằm đúng chỗ không, và có
    phần tử nào bị lồng nhầm vào nhau không. Chạy: node tools/htmlcheck.mjs   */
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.mjs';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const URL = process.env.URL || 'http://localhost:8899/index.html';
 
-const browser = await puppeteer.launch({
-  executablePath: EDGE, headless: 'new',
+const browser = await launchBrowser({
+  headless: 'new',
   args: ['--no-sandbox', '--disable-dev-shm-usage'],
 });
 const page = await browser.newPage();
