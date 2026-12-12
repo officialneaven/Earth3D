@@ -439,6 +439,79 @@ const MAX_EDGE_RAD = 8 * DEG;
     return sceneryPromise;
   }
 
+  /* ---------- aircraft route and follow-camera ---------- */
+  const flightGroup = new THREE.Group();
+  flightGroup.name = 'country-flight';
+  world.add(flightGroup);
+  const aircraft = new THREE.Group();
+  const planeMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, roughness: .55, metalness: .08 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0xf2a93b, roughness: .6 });
+  const fuselage = new THREE.Mesh(new THREE.CapsuleGeometry(.012, .105, 4, 8), planeMat);
+  fuselage.rotation.x = Math.PI / 2;
+  aircraft.add(fuselage);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(.15, .008, .045), wingMat);
+  aircraft.add(wing);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(.062, .006, .022), wingMat);
+  tail.position.z = -.056;
+  aircraft.add(tail);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(.008, .027, .026), wingMat);
+  fin.position.set(0, .015, -.057);
+  aircraft.add(fin);
+  flightGroup.add(aircraft);
+  const ambientFlights = [[35, 139, 1], [40, -74, -1], [51, 0, 1], [-23, -46, -1],
+    [1, 104, 1], [25, 55, -1], [19, 72, 1], [48, 2, -1]];
+  for (const [lat, lon, heading] of ambientFlights) {
+    const marker = aircraft.clone(true);
+    marker.scale.setScalar(.52);
+    const radial = llv(lat, lon, 1).normalize();
+    const tangent = new THREE.Vector3(0, 0, 1).cross(radial).normalize().multiplyScalar(heading);
+    const right = new THREE.Vector3().crossVectors(radial, tangent).normalize();
+    const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+    marker.position.copy(radial).multiplyScalar(1.055);
+    marker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
+    marker.userData.ambient = true;
+    flightGroup.add(marker);
+  }
+  let flight = null;
+
+  function startFlight(fromFeature, toFeature) {
+    const start = featureAnchor(fromFeature), end = featureAnchor(toFeature);
+    if (!start || !end) return false;
+    const a = llv(start.lat, start.lon, 1).normalize();
+    const b = llv(end.lat, end.lon, 1).normalize();
+    const angle = a.angleTo(b);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(a, b);
+    const points = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
+      const direction = a.clone().applyQuaternion(rotation.clone().slerp(new THREE.Quaternion(), 1 - t));
+      // Keep arc route robust for near-antipodal routes and lift it above the terrain.
+      if (angle > Math.PI - .02) direction.copy(a).lerp(b, t).normalize();
+      points.push(direction.multiplyScalar(1.035 + Math.sin(Math.PI * t) * .17));
+    }
+    if (flightGroup.userData.route) {
+      flightGroup.remove(flightGroup.userData.route);
+      flightGroup.userData.route.geometry.dispose();
+      flightGroup.userData.route.material.dispose();
+    }
+    const route = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, .0025, 5, false),
+      new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: .88 }));
+    flightGroup.userData.route = route;
+    flightGroup.add(route);
+    flight = { a, rotation, angle, t: 0, duration: Math.max(5, Math.min(12, angle * 4.2)), previous: null };
+    tween = null;
+    inertiaSpeed = 0;
+    S.spin = false;
+    S.dirty = true;
+    return true;
+  }
+
+  function stopFlight() {
+    flight = null;
+    resetView();
+  }
+
   /* ---------- xích đạo, chí tuyến, lưới toạ độ ---------- */
   function latLine(lat, color, opacity, dashed, r = 1.026) {
     const pts = [];
@@ -980,7 +1053,28 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     if (S.scenery && scenery.group.visible) scenery.update(dt * .0167, now * .001, camera.position.length());
 
-    if (tween) {
+    if (flight) {
+      flight.t = Math.min(1, flight.t + dt * .016667 / flight.duration);
+      const turn = flight.rotation.clone().slerp(new THREE.Quaternion(), 1 - flight.t);
+      const direction = flight.a.clone().applyQuaternion(turn).normalize();
+      const tangentStep = flight.t < .998 ? .002 : -.002;
+      const tangentT = THREE.MathUtils.clamp(flight.t + tangentStep, 0, 1);
+      const nextTurn = flight.rotation.clone().slerp(new THREE.Quaternion(), 1 - tangentT);
+      const next = flight.a.clone().applyQuaternion(nextTurn).normalize();
+      const tangentLocal = (tangentStep > 0 ? next.sub(direction) : direction.clone().sub(next)).normalize();
+      const radial = direction.clone().applyQuaternion(world.quaternion).normalize();
+      const tangent = tangentLocal.clone().applyQuaternion(world.quaternion).normalize();
+      const position = direction.clone().multiplyScalar(1.035 + Math.sin(Math.PI * flight.t) * .17)
+        .applyQuaternion(world.quaternion);
+      aircraft.position.copy(position);
+      const right = new THREE.Vector3().crossVectors(radial, tangent).normalize();
+      const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
+      aircraft.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
+      camera.position.copy(position).addScaledVector(radial, .46).addScaledVector(tangent, -.72);
+      camera.lookAt(position);
+      S.dirty = true;
+      if (flight.t >= 1) flight = null;
+    } else if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);
       const eased = easeInOut(t);
       camera.position.lerpVectors(tween.from, tween.to, eased);
@@ -1068,6 +1162,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   return {
     state: S,
     buildLand, select, clearSelection, goToIso, flyContinent, flyCountry,
+    startFlight, stopFlight,
     setLayer, setSpace, resetView, resize, refreshRect,
     project, cameraDistance, metaFor, startRipple, fitDistance, anchorFor, labelRadius,
     get iso() { return S.selectedIso; },

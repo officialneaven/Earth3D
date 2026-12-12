@@ -6,13 +6,13 @@
    cục giống hệt bản trên Sketchfab. File gốc có sẵn 2 clip animation (thuyền,
    máy bay, mây, cá voi), ta phát lại bằng AnimationMixer.
 
-   Mesh "arbol" là một mesh gộp nhiều cây rải trên quả cầu. Ta lọc từng mặt
-   tam giác theo cả ba đỉnh và tâm mặt trong dữ liệu đất liền thực tế để không
-   giữ nhầm lá/cành nằm ngoài bờ chỉ vì tâm của nhóm hình học trúng đất.
+   Một số props cũ trong GLB bị đặt lơ lửng ngoài mặt cầu. Ta ẩn cụm cây/khối
+   trang trí cũ và dựng rừng + núi bằng InstancedMesh từ các điểm đã xác nhận
+   nằm trên polygon đất liền, nên không có cây/mountain nào được rải ra biển.
    ========================================================================== */
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { llv, featureContains } from './geo.js';
+import { llv, polygonParts, normRing } from './geo.js';
 import { db } from './data.js';
 
 const GLB_URL = new URL('./earth-cartoon.glb', import.meta.url).href;
@@ -25,7 +25,49 @@ const LAND_RE = /^edificio/i;
 
 const DEG = Math.PI / 180;
 const SCENERY_RADIAL_SCALE = 1.006;
-const isLand = (lon, lat) => db.features.some(f => featureContains(f, lon, lat));
+let landPolygons = null;
+function buildLandIndex() {
+  if (landPolygons) return landPolygons;
+  landPolygons = [];
+  for (const feature of db.features) {
+    for (const polygon of polygonParts(feature)) {
+      if (!polygon?.length) continue;
+      const rings = polygon.map(ring => normRing(ring));
+      const outer = rings[0];
+      if (!outer?.length) continue;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, meanX = 0;
+      for (const [x, y] of outer) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y); meanX += x;
+      }
+      landPolygons.push({ rings, minX, maxX, minY, maxY, meanX: meanX / outer.length });
+    }
+  }
+  return landPolygons;
+}
+function ringContains(ring, lon, lat) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi) inside = !inside;
+  }
+  return inside;
+}
+function isLand(lon, lat) {
+  for (const polygon of buildLandIndex()) {
+    if (lat < polygon.minY || lat > polygon.maxY) continue;
+    let x = lon;
+    while (x - polygon.meanX > 180) x -= 360;
+    while (x - polygon.meanX < -180) x += 360;
+    if (x < polygon.minX || x > polygon.maxX || !ringContains(polygon.rings[0], x, lat)) continue;
+    let inHole = false;
+    for (let i = 1; i < polygon.rings.length; i++) {
+      if (ringContains(polygon.rings[i], x, lat)) { inHole = true; break; }
+    }
+    if (!inHole) return true;
+  }
+  return false;
+}
 
 /** Tìm điểm đất gần nhất quanh một toạ độ (nếu điểm gốc rơi ra biển). */
 function nearestLand(lat, lon) {
@@ -41,132 +83,104 @@ function nearestLand(lat, lon) {
   return null;
 }
 
-/**
- * Tách mesh thành các thành phần liên thông (connected components) theo đỉnh
- * chia sẻ, giữ lại chỉ những thành phần có tâm nằm trên đất thật.
- * Trả về số thành phần giữ lại.
- */
-function splitLandComponents(mesh) {
-  const geom = mesh.geometry;
-  if (!geom || !geom.index) return 0;
-  const pos = geom.attributes.position;
-  const idx = geom.index;
-  const nVert = pos.count;
-  const nTri = Math.floor(idx.count / 3);
-  if (nVert === 0 || nTri === 0) return 0;
-
-  mesh.updateMatrixWorld(true);
-  const M = mesh.matrixWorld;
-
-  // vị trí thế giới của từng đỉnh
-  const wpos = new Array(nVert);
-  for (let i = 0; i < nVert; i++) {
-    const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
-    v.applyMatrix4(M);
-    wpos[i] = v;
-  }
-
-  // tam giác
-  const tris = new Array(nTri);
-  for (let t = 0; t < nTri; t++) {
-    tris[t] = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
-  }
-
-  // Clip each face against real country polygons, rather than keeping an
-  // entire connected island of geometry because its average happens to land
-  // onshore. Some exporter meshes duplicate vertices, so connected-component
-  // filtering was too coarse and left stray foliage in the ocean.
-  const vertexOnLand = new Uint8Array(nVert);
-  const worldOnLand = (w) => {
-    const r = Math.hypot(w.x, w.y, w.z);
-    if (r < 1e-9) return false;
-    const lat = Math.asin(Math.max(-1, Math.min(1, w.y / r))) / DEG;
-    const lon = Math.atan2(-w.z, w.x) / DEG;
-    return isLand(lon, lat);
-  };
-  for (let v = 0; v < nVert; v++) vertexOnLand[v] = worldOnLand(wpos[v]) ? 1 : 0;
-
-  const keptTris = [];
-  let keptComp = 0;
-  for (let t = 0; t < nTri; t++) {
-    const [a, b, c] = tris[t];
-    if (!vertexOnLand[a] || !vertexOnLand[b] || !vertexOnLand[c]) continue;
-    const wa = wpos[a], wb = wpos[b], wc = wpos[c];
-    const center = new THREE.Vector3(
-      (wa.x + wb.x + wc.x) / 3,
-      (wa.y + wb.y + wc.y) / 3,
-      (wa.z + wb.z + wc.z) / 3,
-    );
-    if (!worldOnLand(center)) continue;
-    keptTris.push(t);
-    keptComp++;
-  }
-
-  if (keptTris.length === 0) {
-    mesh.visible = false;
-    return 0;
-  }
-
-  // tập đỉnh được dùng
-  const used = new Set();
-  for (const t of keptTris) {
-    const [a, b, c] = tris[t];
-    used.add(a); used.add(b); used.add(c);
-  }
-  const remap = new Map();
-  let newCount = 0;
-  for (const v of used) remap.set(v, newCount++);
-
-  // mảng index mới
-  const idxCtor = newCount > 65535 ? Uint32Array : Uint16Array;
-  const newIndex = new idxCtor(keptTris.length * 3);
-  let k = 0;
-  for (const t of keptTris) {
-    const [a, b, c] = tris[t];
-    newIndex[k++] = remap.get(a);
-    newIndex[k++] = remap.get(b);
-    newIndex[k++] = remap.get(c);
-  }
-
-  // mảng thuộc tính mới (giữ mọi attribute)
-  const attrNames = Object.keys(geom.attributes);
-  const newAttrs = {};
-  for (const name of attrNames) {
-    const a = geom.attributes[name];
-    newAttrs[name] = new (a.array.constructor)(newCount * a.itemSize);
-  }
-  for (const oldV of used) {
-    const newI = remap.get(oldV);
-    for (const name of attrNames) {
-      const a = geom.attributes[name];
-      const itemSize = a.itemSize;
-      const src = a.array;
-      const dst = newAttrs[name];
-      for (let c = 0; c < itemSize; c++) {
-        dst[newI * itemSize + c] = src[oldV * itemSize + c];
-      }
-    }
-  }
-
-  const newGeom = new THREE.BufferGeometry();
-  for (const name of attrNames) {
-    const a = geom.attributes[name];
-    newGeom.setAttribute(name, new THREE.BufferAttribute(newAttrs[name], a.itemSize));
-  }
-  newGeom.setIndex(new THREE.BufferAttribute(newIndex, 1));
-  newGeom.computeBoundingSphere();
-  newGeom.computeBoundingBox();
-
-  geom.dispose();
-  mesh.geometry = newGeom;
-  return keptComp;
-}
-
 export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
   const group = new THREE.Group();
   group.name = 'scenery';
   let mixer = null;
   let holders = [];
+
+  function createLandDecor() {
+    let seed = 0x5eed3d;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const dummy = new THREE.Object3D();
+    const clearance = getSurfaceRadius() / SCENERY_RADIAL_SCALE - 0.0008;
+
+    function pointOnLand(maxLat, coastBuffer) {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const z = random() * 2 - 1;
+        const lat = Math.asin(z) / DEG;
+        if (Math.abs(lat) > maxLat) continue;
+        const lon = random() * 360 - 180;
+        if (!isLand(lon, lat)) continue;
+        if (coastBuffer > 0) {
+          const dLon = coastBuffer / Math.max(.25, Math.cos(lat * DEG));
+          if (!isLand(lon + dLon, lat) || !isLand(lon - dLon, lat)
+              || !isLand(lon, lat + coastBuffer) || !isLand(lon, lat - coastBuffer)) continue;
+        }
+        return { lat, lon };
+      }
+      return null;
+    }
+
+    function addInstances(name, geometry, material, count, opts = {}) {
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      let placed = 0;
+      for (let i = 0; i < count; i++) {
+        const point = pointOnLand(opts.maxLat ?? 68, opts.coastBuffer ?? .45);
+        if (!point) continue;
+        const normal = llv(point.lat, point.lon, 1).normalize();
+        dummy.position.copy(normal).multiplyScalar(clearance);
+        dummy.quaternion.setFromUnitVectors(axisY, normal);
+        dummy.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axisY, random() * Math.PI * 2));
+        const scale = opts.scaleMin + random() * (opts.scaleMax - opts.scaleMin);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(placed, dummy.matrix);
+        if (opts.colors) {
+          const color = new THREE.Color().setHSL(
+            opts.colors.h + (random() - .5) * opts.colors.hSpread,
+            opts.colors.s + (random() - .5) * opts.colors.sSpread,
+            opts.colors.l + (random() - .5) * opts.colors.lSpread,
+          );
+          mesh.setColorAt(placed, color);
+        }
+        placed++;
+      }
+      mesh.count = placed;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      return mesh;
+    }
+
+    const decor = new THREE.Group();
+    decor.name = 'validated-land-decoration';
+    const pineGeo = new THREE.ConeGeometry(.014, .043, 5, 1);
+    pineGeo.translate(0, .032, 0);
+    const broadGeo = new THREE.IcosahedronGeometry(.015, 0);
+    broadGeo.translate(0, .034, 0);
+    const rockGeo = new THREE.ConeGeometry(.027, .073, 6, 1);
+    rockGeo.translate(0, .0365, 0);
+    const snowGeo = new THREE.ConeGeometry(.013, .025, 6, 1);
+    snowGeo.translate(0, .063, 0);
+
+    decor.add(addInstances('pine-forest', pineGeo,
+      new THREE.MeshStandardMaterial({ color: 0x287044, roughness: .95, flatShading: true }), 1100,
+      { scaleMin: .72, scaleMax: 1.45, maxLat: 72, coastBuffer: .55,
+        colors: { h: .31, hSpread: .08, s: .55, sSpread: .2, l: .31, lSpread: .16 } }));
+    decor.add(addInstances('broadleaf-forest', broadGeo,
+      new THREE.MeshStandardMaterial({ color: 0x438b3e, roughness: .95, flatShading: true }), 700,
+      { scaleMin: .8, scaleMax: 1.55, maxLat: 66, coastBuffer: .55,
+        colors: { h: .29, hSpread: .1, s: .58, sSpread: .2, l: .39, lSpread: .17 } }));
+
+    const mountainCount = 220;
+    decor.add(addInstances('mountains', rockGeo,
+      new THREE.MeshStandardMaterial({ color: 0x9a7955, roughness: 1, flatShading: true }), mountainCount,
+      { scaleMin: .75, scaleMax: 1.8, maxLat: 78, coastBuffer: 1.15,
+        colors: { h: .105, hSpread: .08, s: .3, sSpread: .2, l: .43, lSpread: .2 } }));
+    decor.add(addInstances('mountain-snowcaps', snowGeo,
+      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), 100,
+      { scaleMin: .75, scaleMax: 1.4, maxLat: 78, coastBuffer: 1.15,
+        colors: { h: .1, hSpread: .04, s: .08, sSpread: .05, l: .93, lSpread: .06 } }));
+
+    return decor;
+  }
 
   async function load() {
     const gltf = await new Promise((resolve, reject) => {
@@ -179,15 +193,10 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
       if (n?.parent) n.parent.remove(n);
     }
 
-    /* Mesh arbol: tách thành phần liên thông, chỉ giữ trên đất thật. */
+    /* Props cây trong GLB không có tọa độ địa lý tin cậy; thay bằng các cụm
+       mới bên dưới, chỉ sinh trên polygon quốc gia đã kiểm tra (kể cả đảo). */
     for (const child of [...root.children]) {
-      if (!/^arbol/i.test(child.name || '')) continue;
-      // child có thể là Mesh hoặc Group chứa mesh
-      const meshes = child.isMesh ? [child] : [];
-      if (!child.isMesh) child.traverse(o => { if (o.isMesh) meshes.push(o); });
-      let keptTotal = 0;
-      for (const m of meshes) keptTotal += splitLandComponents(m);
-      if (keptTotal === 0) child.visible = false;
+      if (/^(arbol|tree|mountain|montana)/i.test(child.name || '')) child.visible = false;
     }
 
     /* Dời nhà đang nằm trên biển vào bờ gần nhất, giữ hướng xoay. */
@@ -245,6 +254,7 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
       holders.push(h);
     }
 
+    root.add(createLandDecor());
     group.add(root);
     // The source props were authored on a radius-1 globe; generated land is
     // radius 1.0055. A tiny radial correction seats their bases on that surface.
