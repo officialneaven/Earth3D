@@ -1138,7 +1138,10 @@ const MAX_EDGE_RAD = 8 * DEG;
       const chasePosition = position.clone().addScaledVector(radial, .38).addScaledVector(tangent, -.78);
       flight.cameraBlend = Math.min(1, flight.cameraBlend + dt * .016667 / 1.25);
       const blend = easeInOut(flight.cameraBlend);
-      const cameraDirection = flight.cameraStartDirection.clone().slerp(chasePosition.clone().normalize(), blend).normalize();
+      const chaseDirection = chasePosition.clone().normalize();
+      const cameraTurn = new THREE.Quaternion().setFromUnitVectors(flight.cameraStartDirection, chaseDirection)
+        .slerp(new THREE.Quaternion(), 1 - blend);
+      const cameraDirection = flight.cameraStartDirection.clone().applyQuaternion(cameraTurn).normalize();
       const cameraDistance = flight.cameraStartDistance + (chasePosition.length() - flight.cameraStartDistance) * blend;
       camera.position.copy(cameraDirection.multiplyScalar(cameraDistance));
       if (flight.cameraBlend >= 1) {
