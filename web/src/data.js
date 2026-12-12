@@ -50,7 +50,7 @@ export function flagSrc(iso2) {
 /** Thẻ <img> cờ SVG; trả về 🌍 nếu không có mã. */
 export function flagHtml(iso2, cls = 'flag') {
   const s = flagSrc(iso2);
-  return s ? `<img class="${cls}" src="${s}" alt="" loading="lazy">` : '🌍';
+  return s ? `<img class="${cls}" src="${s}" alt="" loading="lazy" decoding="async">` : '🌍';
 }
 
 /** Cờ emoji từ mã ISO2; trả về 🌍 nếu mã không hợp lệ. */

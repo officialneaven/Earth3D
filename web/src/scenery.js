@@ -274,7 +274,8 @@ export function createScenery() {
   }
 
   function update(dt, t, camDist = 3.2) {
-    if (mixer) mixer.update(dt);
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (mixer && !reduceMotion) mixer.update(dt);
     // Giữ các asset động (máy bay, mây, thuyền) không lọt vào trong quả cầu:
     // nếu vị trí thế giới của chúng quá gần tâm thì đẩy ra ngoài.
     for (const h of holders) {
@@ -289,8 +290,8 @@ export function createScenery() {
         }
       }
     }
-    // Toàn bộ cụm quay rất chậm quanh trục đứng để cảnh vật không đứng im.
-    group.rotation.y = Math.sin(t * .08) * .04;
+    // Toàn bộ cụm quay rất chậm quanh trục đứng (tắt nếu user muốn ít chuyển động).
+    group.rotation.y = reduceMotion ? 0 : Math.sin(t * .08) * .04;
     // Nhìn gần thì thu cả cụm lại, tránh asset phình to che bản đồ.
     const k = Math.min(1, Math.max(.55, camDist / 3.2));
     for (const h of holders) h.scale.setScalar(k);
