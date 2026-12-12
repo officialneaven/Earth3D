@@ -88,15 +88,18 @@ try {
     }));
 
     await page.click('#btnFlights');
-    await page.select('#flightFrom', 'VNM');
-    await page.select('#flightTo', 'JPN');
+    await page.select('#flightFrom', 'BRN');
+    await page.select('#flightTo', 'KOR');
     await page.click('#flightStart');
-    await page.waitForFunction(() => document.getElementById('flightPanel').hidden);
+    await page.waitForFunction(() => document.getElementById('flightPanel').hidden && !document.getElementById('flightHud').hidden);
     interaction.flightStarted = true;
     interaction.flightCountries = await page.evaluate(() => ({ from: document.getElementById('flightFrom').value, to: document.getElementById('flightTo').value }));
+    interaction.flightDurationSeconds = await page.evaluate(() => Number(document.getElementById('flightPanel').dataset.flightDurationSeconds));
+    await new Promise(resolve => setTimeout(resolve, 500));
+    interaction.flightProgress = await page.evaluate(() => Number(document.getElementById('flightPanel').dataset.flightProgress));
     await page.click('#btnFlights');
     await page.click('#flightStop');
-    interaction.flightStopped = true;
+    interaction.flightStopped = await page.evaluate(() => document.getElementById('flightHud').hidden);
   } catch (error) {
     errors.push(`[interaction] ${error.stack || error.message}`);
   }
@@ -126,8 +129,10 @@ try {
     errors.push('Toggling the selected country did not clear selection and close the sheet.');
   }
   if (!interaction.flightStarted || !interaction.flightStopped
-      || interaction.flightCountries?.from === interaction.flightCountries?.to) {
-    errors.push('Country flight controls did not fly between two different countries.');
+      || interaction.flightCountries?.from !== 'BRN' || interaction.flightCountries?.to !== 'KOR'
+      || Math.abs(interaction.flightDurationSeconds - 20) > 0.05
+      || !(interaction.flightProgress > 0 && interaction.flightProgress < 0.1)) {
+    errors.push('The Brunei-to-South-Korea flight must animate gradually and take 20 seconds.');
   }
   const result = {
     status: response?.status() ?? null,

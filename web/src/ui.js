@@ -183,6 +183,14 @@ export async function boot() {
   const flightTo = $('flightTo');
   const flightStart = $('flightStart');
   const flightStop = $('flightStop');
+  const flightHud = $('flightHud');
+  const flightHudRoute = $('flightHudRoute');
+  const flightHudTimer = $('flightHudTimer');
+  const flightHudProgress = $('flightHudProgress');
+  const flightHudFill = $('flightHudFill');
+  const flightStopHud = $('flightStopHud');
+  let flightHudActive = false;
+  let flightHudLastSecond = -1;
   const gameMenu = $('gameMenu');
   const gameMenuClose = $('gameMenuClose');
   const gameModes = $('gameModes');
@@ -462,6 +470,14 @@ export async function boot() {
     btnFlights.classList.toggle('on', open);
     btnFlights.setAttribute('aria-expanded', String(open));
   };
+  function stopCountryFlight() {
+    globe.stopFlight();
+    flightHudActive = false;
+    flightHud.hidden = true;
+    flightPanel.hidden = true;
+    btnFlights.classList.remove('on');
+    btnFlights.setAttribute('aria-expanded', 'false');
+  }
   flightStart.onclick = () => {
     const from = featureByIso.get(flightFrom.value);
     const to = featureByIso.get(flightTo.value);
@@ -473,17 +489,24 @@ export async function boot() {
     stopTour();
     if (globe.iso) globe.clearSelection(false);
     if (globe.startFlight(from, to)) {
+      const fromMeta = globe.metaFor(from), toMeta = globe.metaFor(to);
+      const duration = globe.flightDurationSeconds;
+      flightHudActive = true;
+      flightHudLastSecond = -1;
+      flightHudRoute.textContent = `✈ ${viCountryName(fromMeta)} → ${viCountryName(toMeta)}`;
+      flightHudTimer.textContent = `0s / ${Math.ceil(duration)}s`;
+      flightHudProgress.setAttribute('aria-valuenow', '0');
+      flightHudFill.style.transform = 'scaleX(0)';
+      flightHud.hidden = false;
+      flightPanel.dataset.flightDurationSeconds = String(duration);
+      flightPanel.dataset.flightProgress = '0';
       flightPanel.hidden = true;
       btnFlights.classList.remove('on');
       btnFlights.setAttribute('aria-expanded', 'false');
     }
   };
-  flightStop.onclick = () => {
-    globe.stopFlight();
-    flightPanel.hidden = true;
-    btnFlights.classList.remove('on');
-    btnFlights.setAttribute('aria-expanded', 'false');
-  };
+  flightStop.onclick = stopCountryFlight;
+  flightStopHud.onclick = stopCountryFlight;
   countryClose.onclick = () => openCountryDrawer(false);
   countryShade.onclick = () => openCountryDrawer(false);
   countryFilter.oninput = () => renderCountryList();
@@ -524,6 +547,24 @@ export async function boot() {
   globe.onFrame = () => {
     if (globe.state.dirty || lastDirty) { labels.update(); lastDirty = false; }
     if (touring) updateTourUI();
+    const progress = globe.flightProgress;
+    if (flightHudActive && progress !== null) {
+      const duration = globe.flightDurationSeconds || 20;
+      const fraction = Math.max(0, Math.min(1, progress));
+      const elapsedSecond = Math.floor(fraction * duration);
+      flightHudFill.style.transform = `scaleX(${fraction})`;
+      flightHudProgress.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+      flightPanel.dataset.flightProgress = String(fraction);
+      if (elapsedSecond !== flightHudLastSecond) {
+        flightHudTimer.textContent = `${elapsedSecond}s / ${Math.ceil(duration)}s`;
+        flightHudLastSecond = elapsedSecond;
+      }
+    } else if (flightHudActive) {
+      flightHudFill.style.transform = 'scaleX(1)';
+      flightHudProgress.setAttribute('aria-valuenow', '100');
+      flightHud.hidden = true;
+      flightHudActive = false;
+    }
   };
 
 /* ---------- chú giải màu châu lục ---------- */
@@ -817,7 +858,8 @@ export async function boot() {
   $('btnRandom').onclick = () => { stopTour(); randomCountry(); };
   $('btnReset').onclick = () => {
     stopTour();
-    globe.resetView();
+    if (globe.flightProgress !== null) globe.recenterFlight();
+    else globe.resetView();
     renderCard(null);
     renderSheet(null);
     labels.clear();
