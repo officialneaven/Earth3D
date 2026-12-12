@@ -64,6 +64,14 @@ export async function boot() {
     return;
   }
 
+  // Optional generated Vietnamese recordings. Missing names fall back to the
+  // device speech engine until their individual offline files are added.
+  let countryAudioFiles = {};
+  try {
+    const audioResponse = await fetch('./audio/countries/index.json', { cache: 'force-cache' });
+    if (audioResponse.ok) countryAudioFiles = (await audioResponse.json()).files || {};
+  } catch { /* Keep voice features working with the local TTS fallback. */ }
+
   /* ---------- Khởi tạo cosmic background ---------- */
   const cosmic = initCosmicBackground();
 
@@ -71,7 +79,9 @@ export async function boot() {
   const globe = createGlobe({
     stage: $('stage'),
     onSelect: (m, f) => {
-      renderCard(m);
+      // Country selection opens one surface only. Showing both the quick card
+      // and the detail sheet caused stacked popups, especially on mobile.
+      renderCard(null);
       renderSheet(m);
       labels.clear();
       syncCountryHighlight();
@@ -577,38 +587,53 @@ export async function boot() {
     labels.clear();
   };
   $('btnQuiz').onclick = () => { stopTour(); hideAllPanels(); quiz.toggle(); };
-  $('btnQuiz').onclick = () => { hideAllPanels(); quiz.toggle(); };
   $('btnDetail').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) renderSheet(m);
   };
+  const voiceHelp = $('voiceHelp');
+  const voiceMessage = $('voiceHelpMessage');
+  let currentUtterance = null;
+
+  function showVoiceHelp(message) {
+    if (voiceMessage && message) voiceMessage.textContent = message;
+    if (voiceHelp) voiceHelp.hidden = false;
+  }
+  function closeVoiceHelp() { if (voiceHelp) voiceHelp.hidden = true; }
+
+  let currentAudio = null;
+  function speakCountry(m) {
+    const name = viCountryName(m);
+    const file = countryAudioFiles[m.cca3];
+    currentAudio?.pause();
+    currentAudio = null;
+    if (!file) { speak(name); return; }
+
+    const audio = new Audio(new URL(`./audio/countries/${file}`, document.baseURI));
+    currentAudio = audio;
+    const fallback = () => {
+      if (currentAudio !== audio) return;
+      currentAudio = null;
+      speak(name);
+    };
+    audio.onended = () => { if (currentAudio === audio) currentAudio = null; };
+    audio.onerror = fallback;
+    audio.play().catch(fallback);
+  }
+
   $('btnSpeak').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
-    if (!m) return;
-    if (!hasVietnameseVoice()) { showVoiceHelp(); return; }
-    speak(viCountryName(m));
+    if (m) speakCountry(m);
   };
 
-  function hasVietnameseVoice() {
-    try {
-      return (window.speechSynthesis?.getVoices() || []).some((v) => /^vi([-_]|$)/i.test(v.lang));
-    } catch { return false; }
-  }
-  function showVoiceHelp() { const el = $('voiceHelp'); if (el) el.hidden = false; }
-  const voiceClose = $('voiceHelpClose');
-  if (voiceClose) voiceClose.onclick = () => { $('voiceHelp').hidden = true; };
-  const voiceHelp = $('voiceHelp');
-  if (voiceHelp) voiceHelp.addEventListener('pointerdown', (e) => {
-    if (e.target === voiceHelp) voiceHelp.hidden = true;
+  $('voiceHelpClose').onclick = closeVoiceHelp;
+  voiceHelp?.addEventListener('pointerdown', (e) => {
+    if (e.target === voiceHelp) closeVoiceHelp();
   });
-  const voiceTry = $('voiceHelpTry');
-  if (voiceTry) voiceTry.onclick = () => {
-    if (hasVietnameseVoice()) voiceHelp.hidden = true;
-    else alert('Chưa thấy giọng tiếng Việt. Hãy cài đặt rồi tải lại trang.');
-  };
-  const voiceWin = $('voiceHelpWin');
-  if (voiceWin) voiceWin.onclick = () => {
-    try { window.location.href = 'ms-settings:regionlanguage'; } catch (e) { console.warn(e); }
+  $('voiceHelpTry').onclick = () => {
+    closeVoiceHelp();
+    const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
+    if (m) speakCountry(m);
   };
   $('closeSheet').onclick = () => { $('sheet').classList.remove('open'); document.body.classList.remove('sheetOpen'); };
 
@@ -624,35 +649,45 @@ export async function boot() {
     globe.goToIso(pool[Math.floor(Math.random() * pool.length)].cca3);
   }
 
-  /** Đọc tên bằng tiếng Việt. Bọc try vì một số thiết bị không có TTS. */
-  /** Đọc tên bằng tiếng Việt. Tối đa volume, ưu tiên giọng có âm lượng cao. */
+  /** Prefer Vietnamese voices when available, but still ask the OS to speak
+      vi-VN when its voice list is late or incomplete instead of failing silently. */
   function speak(text) {
+    if (!text) return;
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+      showVoiceHelp('Thiết bị này chưa bật được chức năng đọc. Hãy bật dịch vụ chuyển văn bản thành giọng nói trong cài đặt hệ thống.');
+      return;
+    }
+
     try {
-      if (!('speechSynthesis' in window) || !text) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'vi-VN'; u.rate = .95; u.pitch = 1; u.volume = 1; // âm lượng tối đa
-      // Bắt buộc giọng tiếng Việt: không có thì không đọc bằng giọng khác.
-      const pick = () => window.speechSynthesis.getVoices()
-        .find(v => /^vi([-_]|$)/i.test(v.lang));
-      const vi = pick();
-      if (vi) u.voice = vi;
-      else {
-        // Danh sách giọng có thể nạp chậm ở lần gọi đầu.
-        const synth = window.speechSynthesis;
-        const retry = () => {
-          const v2 = pick();
-          if (!v2) return;
-          synth.removeEventListener('voiceschanged', retry);
-          u.voice = v2;
-          synth.speak(u);
-        };
-        synth.addEventListener('voiceschanged', retry);
-        setTimeout(() => synth.removeEventListener('voiceschanged', retry), 1500);
-        if (synth.getVoices().length === 0) return;
-      }
-      window.speechSynthesis.speak(u);
-    } catch (e) { console.warn('speech', e); }
+      synth.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      utterance.lang = 'vi-VN';
+      utterance.rate = .92;
+      utterance.pitch = 1;
+      utterance.volume = 1;
+      const vietnamese = synth.getVoices().find(v => /^vi([-_]|$)/i.test(v.lang));
+      if (vietnamese) utterance.voice = vietnamese;
+
+      currentUtterance = utterance;
+      let started = false;
+      const watchdog = setTimeout(() => {
+        if (currentUtterance === utterance && !started) {
+          showVoiceHelp('Chưa nhận được phản hồi từ dịch vụ đọc. Hãy kiểm tra hoặc tải giọng Tiếng Việt trong cài đặt văn bản thành giọng nói.');
+        }
+      }, 5000);
+      utterance.onstart = () => { started = true; clearTimeout(watchdog); closeVoiceHelp(); };
+      utterance.onerror = (event) => {
+        clearTimeout(watchdog);
+        if (currentUtterance !== utterance || ['canceled', 'interrupted'].includes(event.error)) return;
+        showVoiceHelp('Dịch vụ đọc không phát được âm thanh. Hãy kiểm tra âm lượng và giọng Tiếng Việt trong cài đặt văn bản thành giọng nói.');
+      };
+      synth.speak(utterance);
+      if (synth.paused) synth.resume();
+    } catch (error) {
+      console.warn('speech', error);
+      showVoiceHelp('Không thể khởi động dịch vụ đọc trên thiết bị này.');
+    }
   }
 
 /* ---------- công tắc lớp hiển thị ---------- */

@@ -6,10 +6,9 @@
    cục giống hệt bản trên Sketchfab. File gốc có sẵn 2 clip animation (thuyền,
    máy bay, mây, cá voi), ta phát lại bằng AnimationMixer.
 
-   Mesh "arbol" là MỘT mesh gộp nhiều cây rải khắp quả cầu, có cây nằm ngoài
-   biển. Ta tách mesh này thành các thành phần liên thông (connected components)
-   và chỉ giữ những thành phần có tâm nằm trên đất thật (isLand). Nhờ vậy cây
-   chỉ xuất hiện trên đất liền.
+   Mesh "arbol" là một mesh gộp nhiều cây rải trên quả cầu. Ta lọc từng mặt
+   tam giác theo cả ba đỉnh và tâm mặt trong dữ liệu đất liền thực tế để không
+   giữ nhầm lá/cành nằm ngoài bờ chỉ vì tâm của nhóm hình học trúng đất.
    ========================================================================== */
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
@@ -25,6 +24,7 @@ const EARTH_NODES = ['Oceano', 'tierra'];
 const LAND_RE = /^edificio/i;
 
 const DEG = Math.PI / 180;
+const SCENERY_RADIAL_SCALE = 1.006;
 const isLand = (lon, lat) => db.features.some(f => featureContains(f, lon, lat));
 
 /** Tìm điểm đất gần nhất quanh một toạ độ (nếu điểm gốc rơi ra biển). */
@@ -68,61 +68,38 @@ function splitLandComponents(mesh) {
 
   // tam giác
   const tris = new Array(nTri);
-  const vertTris = Array.from({ length: nVert }, () => []);
   for (let t = 0; t < nTri; t++) {
-    const a = idx.getX(t * 3);
-    const b = idx.getX(t * 3 + 1);
-    const c = idx.getX(t * 3 + 2);
-    tris[t] = [a, b, c];
-    vertTris[a].push(t);
-    vertTris[b].push(t);
-    vertTris[c].push(t);
+    tris[t] = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
   }
 
-  // union-find trên tam giác (ghép nếu chia sẻ đỉnh)
-  const parent = Array.from({ length: nTri }, (_, i) => i);
-  const find = (x) => {
-    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-    return x;
+  // Clip each face against real country polygons, rather than keeping an
+  // entire connected island of geometry because its average happens to land
+  // onshore. Some exporter meshes duplicate vertices, so connected-component
+  // filtering was too coarse and left stray foliage in the ocean.
+  const vertexOnLand = new Uint8Array(nVert);
+  const worldOnLand = (w) => {
+    const r = Math.hypot(w.x, w.y, w.z);
+    if (r < 1e-9) return false;
+    const lat = Math.asin(Math.max(-1, Math.min(1, w.y / r))) / DEG;
+    const lon = Math.atan2(-w.z, w.x) / DEG;
+    return isLand(lon, lat);
   };
-  const union = (a, b) => {
-    const ra = find(a), rb = find(b);
-    if (ra !== rb) parent[ra] = rb;
-  };
-  for (let v = 0; v < nVert; v++) {
-    const ts = vertTris[v];
-    for (let k = 1; k < ts.length; k++) union(ts[0], ts[k]);
-  }
+  for (let v = 0; v < nVert; v++) vertexOnLand[v] = worldOnLand(wpos[v]) ? 1 : 0;
 
-  // nhóm tam giác theo thành phần
-  const compMap = new Map();
-  for (let t = 0; t < nTri; t++) {
-    const r = find(t);
-    if (!compMap.has(r)) compMap.set(r, []);
-    compMap.get(r).push(t);
-  }
-
-  // giữ thành phần có tâm trên đất
   const keptTris = [];
   let keptComp = 0;
-  for (const triList of compMap.values()) {
-    const vset = new Set();
-    for (const t of triList) {
-      const [a, b, c] = tris[t];
-      vset.add(a); vset.add(b); vset.add(c);
-    }
-    let cx = 0, cy = 0, cz = 0;
-    for (const v of vset) { const w = wpos[v]; cx += w.x; cy += w.y; cz += w.z; }
-    const n = vset.size || 1;
-    cx /= n; cy /= n; cz /= n;
-    const rlen = Math.hypot(cx, cy, cz);
-    if (rlen < 1e-9) continue;
-    const lat = Math.asin(Math.max(-1, Math.min(1, cy / rlen))) / DEG;
-    const lon = Math.atan2(-cz, cx) / DEG;
-    if (isLand(lon, lat)) {
-      keptTris.push(...triList);
-      keptComp++;
-    }
+  for (let t = 0; t < nTri; t++) {
+    const [a, b, c] = tris[t];
+    if (!vertexOnLand[a] || !vertexOnLand[b] || !vertexOnLand[c]) continue;
+    const wa = wpos[a], wb = wpos[b], wc = wpos[c];
+    const center = new THREE.Vector3(
+      (wa.x + wb.x + wc.x) / 3,
+      (wa.y + wb.y + wc.y) / 3,
+      (wa.z + wb.z + wc.z) / 3,
+    );
+    if (!worldOnLand(center)) continue;
+    keptTris.push(t);
+    keptComp++;
   }
 
   if (keptTris.length === 0) {
@@ -243,8 +220,8 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
       }
     }
 
-    /* Bọc mỗi asset trong holder tại chỗ: thu nhỏ holder thì asset nhỏ đi
-       nhưng vẫn nằm nguyên trên mặt cầu (không bị quả cầu nuốt khi zoom). */
+    /* Bọc từng node trong holder để xử lý vị trí riêng mà không làm lệch
+       animation hoặc co cả mesh bản đồ khi zoom. */
     holders = [];
     for (const child of [...root.children]) {
       if (!child.position) continue;
@@ -254,24 +231,24 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
         h.position.set(0, 0, 0);
       } else {
         h.position.copy(child.position);
-        // Assets are authored just above the original sphere. Keep their
-        // pivots outside the real land surface after removing the old global
-        // 0.985 shrink that pushed them below land at close zoom.
-        const minAnchorRadius = getSurfaceRadius() + 0.016;
+        // Keep only pivots that would otherwise fall inside the generated
+        // surface. The parent applies SCENERY_RADIAL_SCALE once around globe
+        // center, so convert this small clearance back to local coordinates.
+        const minAnchorRadius = getSurfaceRadius() / SCENERY_RADIAL_SCALE + 0.001;
         if (h.position.lengthSq() > 1e-4 && h.position.length() < minAnchorRadius) {
           h.position.setLength(minAnchorRadius);
         }
       }
       child.position.set(0, 0, 0);
-      h.userData.zoomScaleSafe = !animatedNames.has(child.name) && h.position.lengthSq() > 1e-4;
       h.add(child);
       root.add(h);
       holders.push(h);
     }
 
     group.add(root);
-    // Keep scenery in the same unit sphere as the land and ocean meshes.
-    group.scale.setScalar(1);
+    // The source props were authored on a radius-1 globe; generated land is
+    // radius 1.0055. A tiny radial correction seats their bases on that surface.
+    group.scale.setScalar(SCENERY_RADIAL_SCALE);
 
     if (gltf.animations?.length) {
       mixer = new THREE.AnimationMixer(root);
@@ -281,7 +258,7 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     return group;
   }
 
-  function update(dt, t, camDist = 3.2) {
+  function update(dt, t) {
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (mixer && !reduceMotion) mixer.update(dt);
     // Giữ các asset động (máy bay, mây, thuyền) không lọt vào trong quả cầu:
@@ -291,7 +268,7 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
         if (c.position && c.position.length() > 0.01) {
           const worldPos = h.position.clone().add(c.position);
           const r = worldPos.length();
-          const surface = getSurfaceRadius() + 0.016;
+          const surface = getSurfaceRadius() / SCENERY_RADIAL_SCALE + 0.001;
           if (r > 0 && r < surface) {
             const target = worldPos.clone().setLength(surface);
             c.position.copy(target.sub(h.position));
@@ -302,10 +279,9 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     // Scenery shares the geographic frame with the land. An independent wobble
     // visibly drifted trees/buildings away from their countries while zooming.
     group.rotation.set(0, 0, 0);
-    // Shrink only anchored static props around their own pivot. Scaling a root
-    // animated around the globe origin pulled it inward through the surface.
-    const k = Math.min(1, Math.max(.72, camDist / 3.2));
-    for (const h of holders) h.scale.setScalar(h.userData.zoomScaleSafe ? k : 1);
+    // Keep scenery rigidly registered to the globe at every zoom. Scaling a
+    // merged, globe-wide tree mesh around one holder pivot made it drift away
+    // from the land as the camera approached.
   }
 
   return { group, load, update };
