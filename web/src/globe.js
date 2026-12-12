@@ -17,7 +17,14 @@ const OCEAN_R = 0.9975;
 const DEG = Math.PI / 180;
 
 export function createGlobe({ stage, onSelect }) {
-  const isMobile = matchMedia('(max-width:760px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const isMobile = matchMedia('(max-width:760px)').matches
+    || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints || 0) > 1;
+  const cpuThreads = Number(navigator.hardwareConcurrency) || 8;
+  const deviceMemory = Number(navigator.deviceMemory) || 0;
+  const isLowPower = isMobile && (cpuThreads <= 4 || (deviceMemory > 0 && deviceMemory <= 4));
+  const targetFrameMs = isLowPower ? 1000 / 30 : 1000 / 60;
+  let lastRenderAt = 0;
 
   /* ---------- trạng thái dùng chung ---------- */
   const S = {
@@ -43,8 +50,10 @@ export function createGlobe({ stage, onSelect }) {
   }
   camera.position.set(0, 0, fitDistance());
 
-  const dprMax = isMobile ? 1.5 : 2;
-  const dprMin = isMobile ? .85 : 1;
+  // iPad 7-class hardware benefits much more from fewer shaded pixels than
+  // from Retina-resolution output; retain a small adaptive range for clarity.
+  const dprMax = isLowPower ? 1 : isMobile ? 1.25 : 2;
+  const dprMin = isLowPower ? .65 : isMobile ? .8 : 1;
   let curDpr = Math.min(devicePixelRatio || 1, dprMax);
 
   const renderer = new THREE.WebGLRenderer({
@@ -63,18 +72,19 @@ export function createGlobe({ stage, onSelect }) {
   world.add(waterGroup, landGroup, envGroup, overlayGroup);
 
   /* Cảnh vật 3D: asset (B) của earth-cartoon, gắn theo từng quốc gia. */
-  const scenery = createScenery({ getSurfaceRadius: () => landRadius() });
+  const scenery = createScenery({ getSurfaceRadius: () => landRadius(), lowPower: isLowPower });
   world.add(scenery.group);
 
 /* ---------- mặt nước ---------- */
-  function waveTexture() {
+  function waveTexture(size = 512) {
+    const width = size, height = size / 2;
     const c = document.createElement('canvas');
-    c.width = 512; c.height = 256;
-    const g = c.getContext('2d'), im = g.createImageData(512, 256);
+    c.width = width; c.height = height;
+    const g = c.getContext('2d'), im = g.createImageData(width, height);
     let seed = 1337;
     const rr = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) {
-      const i = (y * 512 + x) * 4;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
       const v = Math.max(0, Math.min(255, 128 + Math.sin(x * .17 + y * .065) * 8
         + Math.sin(x * .041 - y * .21) * 5 + (rr() - .5) * 9));
       im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255;
@@ -85,7 +95,7 @@ export function createGlobe({ stage, onSelect }) {
     t.repeat.set(5, 3);
     return t;
   }
-  const wave = waveTexture();
+  const wave = waveTexture(isLowPower ? 256 : 512);
   const oceanMat = new THREE.MeshPhongMaterial({
     color: 0x0a4e73, specular: 0x000000, shininess: 700, bumpMap: wave, bumpScale: .004,
   });
@@ -1137,6 +1147,8 @@ const MAX_EDGE_RAD = 8 * DEG;
   function frame(now) {
     requestAnimationFrame(frame);
     if (S.paused) { prevT = now; return; }
+    if (isLowPower && now - lastRenderAt < targetFrameMs) return;
+    lastRenderAt = now;
 
     const frameSeconds = prevT ? Math.max(0, (now - prevT) / 1000) : 1 / 60;
     const dt = Math.min(frameSeconds * 60, 3);
@@ -1249,8 +1261,8 @@ const MAX_EDGE_RAD = 8 * DEG;
     if (now - perfWindow > 2200 && perfCount > 25) {
       const avg = perfSum / perfCount;
       let next = curDpr;
-      if (avg > 31) next = Math.max(dprMin, curDpr - .10);
-      else if (avg < 20.5) next = Math.min(Math.min(devicePixelRatio || 1, dprMax), curDpr + .06);
+      if (avg > targetFrameMs * 1.2) next = Math.max(dprMin, curDpr - .10);
+      else if (avg < targetFrameMs * .85) next = Math.min(Math.min(devicePixelRatio || 1, dprMax), curDpr + .06);
       if (Math.abs(next - curDpr) > .025) {
         curDpr = next;
         renderer.setPixelRatio(curDpr);

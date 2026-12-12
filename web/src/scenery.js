@@ -101,7 +101,7 @@ function nearestLand(lat, lon) {
   return null;
 }
 
-export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
+export function createScenery({ getSurfaceRadius = () => 1.0055, lowPower = false } = {}) {
   const group = new THREE.Group();
   group.name = 'scenery';
   let mixer = null;
@@ -180,21 +180,21 @@ export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
     snowGeo.translate(0, .063, 0);
 
     decor.add(addInstances('pine-forest', pineGeo,
-      new THREE.MeshStandardMaterial({ color: 0x287044, roughness: .95, flatShading: true }), 1100,
+      new THREE.MeshStandardMaterial({ color: 0x287044, roughness: .95, flatShading: true }), lowPower ? 550 : 1100,
       { scaleMin: .72, scaleMax: 1.45, maxLat: 72, coastBuffer: .55,
         colors: { h: .31, hSpread: .08, s: .55, sSpread: .2, l: .31, lSpread: .16 } }));
     decor.add(addInstances('broadleaf-forest', broadGeo,
-      new THREE.MeshStandardMaterial({ color: 0x438b3e, roughness: .95, flatShading: true }), 700,
+      new THREE.MeshStandardMaterial({ color: 0x438b3e, roughness: .95, flatShading: true }), lowPower ? 350 : 700,
       { scaleMin: .8, scaleMax: 1.55, maxLat: 66, coastBuffer: .55,
         colors: { h: .29, hSpread: .1, s: .58, sSpread: .2, l: .39, lSpread: .17 } }));
 
     const mountainCount = 80;
     decor.add(addInstances('mountains', rockGeo,
-      new THREE.MeshStandardMaterial({ color: 0x9a7955, roughness: 1, flatShading: true }), mountainCount,
+      new THREE.MeshStandardMaterial({ color: 0x9a7955, roughness: 1, flatShading: true }), lowPower ? 52 : mountainCount,
       { scaleMin: .55, scaleMax: 1.25, maxLat: 78, coastBuffer: 1.15,
         colors: { h: .105, hSpread: .08, s: .3, sSpread: .2, l: .43, lSpread: .2 } }));
     decor.add(addInstances('mountain-snowcaps', snowGeo,
-      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), 32,
+      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), lowPower ? 18 : 32,
       { scaleMin: .55, scaleMax: 1.05, maxLat: 78, coastBuffer: 1.15,
         colors: { h: .1, hSpread: .04, s: .08, sSpread: .05, l: .93, lSpread: .06 } }));
 
