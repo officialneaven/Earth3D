@@ -84,8 +84,8 @@
   --font-size-lg:18px;
 
   --content-max:760px;
-  --detail-sheet-height:50dvh;
-  --detail-sheet-max:480px;
+  --detail-sheet-height:35dvh;
+  --detail-sheet-max:360px;
   --card-radius:var(--r-xl);
   --control-height:var(--tap);
   --swatch:var(--blue);
@@ -493,14 +493,24 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 
 /* ---------- 11. QUIZ ---------- */
 .quiz{
-  position:fixed;z-index:40;inset:var(--space-7);max-width:450px;margin:auto;
+  position:fixed;z-index:40;left:50%;right:auto;bottom:calc(var(--sab) + var(--space-4));
+  width:min(560px,calc(100vw - var(--space-7)));max-height:min(48dvh,460px);margin:0;
   display:flex;flex-direction:column;border-radius:var(--r-xl);
   background:var(--card);border:1px solid var(--line);
   box-shadow:0 var(--space-10) 64px rgba(20,58,80,.22);
-  transform:scale(.94);opacity:0;pointer-events:none;
+  transform:translate(-50%,var(--space-5)) scale(.98);opacity:0;pointer-events:none;
   transition:transform .32s cubic-bezier(.2,.8,.25,1),opacity .24s;
 }
-.quiz.show{transform:scale(1);opacity:1;pointer-events:auto}
+.quiz.show{transform:translate(-50%,0) scale(1);opacity:1;pointer-events:auto}
+.quiz .qstage{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.quiz.touch-mode{max-height:min(25dvh,220px)}
+.quiz.touch-mode .qhead{padding:var(--space-3) var(--space-5)}
+.quiz.touch-mode .qstage{padding:var(--space-4);justify-content:center}
+.quiz.touch-mode .qstem{margin:0;font-size:var(--font-size-md)}
+.quiz.touch-mode .qstim{display:none}
+.quiz.touch-mode .qnext{margin:0 var(--space-5) var(--space-4)}
+.quiz.flag-mode .opt-b{font-size:38px}
+
 
 .qhead{
   display:flex;align-items:center;justify-content:space-between;
@@ -518,6 +528,7 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 }
 .qstim{display:flex;align-items:center;justify-content:center;gap:var(--space-4);margin-bottom:var(--space-7)}
 .qstimIcon{line-height:1;animation:float 3s ease-in-out infinite}
+.qstimSpeak{min-width:var(--tap);min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--blue-soft);font-size:var(--font-size-lg)}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-var(--space-2))}}
 
 .qopts{display:grid;grid-template-columns:1fr 1fr;gap:9px}
@@ -685,8 +696,9 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 /* Tấm chi tiết trượt từ đáy */
 #sheet{
   top:auto;left:50%;right:auto;bottom:0;
-  width:min(820px,100vw);height:auto;max-height:min(50vh,var(--detail-sheet-max));
+  width:min(820px,100vw);height:auto;max-height:min(35vh,var(--detail-sheet-max));
   max-height:min(var(--detail-sheet-height),var(--detail-sheet-max));
+  overflow-y:auto;overscroll-behavior:contain;
   padding:var(--space-6) var(--space-7) calc(var(--space-7) + var(--sab));
   border-radius:22px 22px 0 0;
   transform:translate(-50%,calc(100% + var(--space-10)));
@@ -706,6 +718,24 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
 }
 .pbox header{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-2)}
 .pbox h2{font-family:var(--font-display);font-size:21px;font-weight:800;margin:0}
+.gameBox{width:min(700px,100%);max-height:min(82dvh,760px);overflow-y:auto;overscroll-behavior:contain}
+.gameIntro{margin:var(--space-3) 0;color:var(--ink-dim);font-size:var(--font-size-sm)}
+.gameAge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);margin:var(--space-4) 0}
+.gameAge button{min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card-soft);font-weight:750;color:var(--ink-dim)}
+.gameAge button[aria-pressed="true"]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue-deep)}
+.gameModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+.gameMode{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-4);min-height:76px;padding:var(--space-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--card-soft);text-align:left;box-shadow:0 2px 0 var(--line-soft)}
+.gameMode:hover{background:var(--blue-soft);border-color:var(--blue)}
+.gameMode:disabled{opacity:.45;cursor:not-allowed}
+.gameModeIcon{font-size:30px;line-height:1}
+.gameMode strong,.gameMode small{display:block}
+.gameMode strong{font-size:var(--font-size-sm);color:var(--ink)}
+.gameMode small{margin-top:2px;font-size:var(--font-size-xs);line-height:1.35;color:var(--ink-dim)}
+.gameMedals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);margin:var(--space-4) 0}
+.gameMedal{padding:var(--space-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card-soft);text-align:center;font-size:var(--font-size-xs);font-weight:700}
+.gameMedal span{display:block;font-size:24px}
+.gameMedal.locked{opacity:.45;filter:grayscale(1)}
+.passportNote{margin:var(--space-4) 0 0;color:var(--ink-muted);font-size:var(--font-size-xs)}
 .pmuted{font-size:13px;color:var(--ink-dim);margin:var(--space-2) 0 var(--space-6)}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3)}
 .stamp{
@@ -714,6 +744,7 @@ body.space #cosmos .stars{display:block;opacity:.5;background:none}
   overflow-wrap:anywhere;
 }
 .stamp .flag{width:39px;height:26px;margin-bottom:5px}
+.stamp.mastered{border:2px solid var(--ok);background:var(--color-e4f8ec)}
 .stamp span{display:block;line-height:1.25}
 
 @media (max-width:700px){

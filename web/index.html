@@ -86,6 +86,21 @@
   </button>
 </nav>
 
+<div id="gameMenu" class="pmodal" hidden role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="gameMenuTitle">
+  <div class="pbox gameBox">
+    <header>
+      <h2 id="gameMenuTitle">Bé muốn chơi gì?</h2>
+      <button id="gameMenuClose" class="icobtn close" aria-label="Đóng trò chơi">×</button>
+    </header>
+    <p class="gameIntro">Chọn độ tuổi rồi chọn một trò chơi.</p>
+    <div class="gameAge" role="group" aria-label="Độ tuổi">
+      <button type="button" data-game-age="easy">4–5 tuổi</button>
+      <button type="button" data-game-age="older">6–8 tuổi</button>
+    </div>
+    <div id="gameModes" class="gameModes"></div>
+  </div>
+</div>
+
 <div id="passport" class="pmodal" hidden>
   <div class="pbox">
     <header>
@@ -95,7 +110,9 @@
       </button>
     </header>
     <p class="pmuted" id="passSummary">Chưa có con tem nào. Chạm một nước trên quả cầu để lấy tem.</p>
+    <div id="passMedals" class="gameMedals"></div>
     <div id="passGrid" class="pgrid"></div>
+    <p class="passportNote">Tiến độ được lưu trên thiết bị này.</p>
   </div>
 </div>
 
@@ -270,6 +287,7 @@
     <div class="qstim" data-q="stim" hidden>
       <span class="qstimIcon" data-q="stimIcon"></span>
       <span class="qstimCap" data-q="stimCap"></span>
+      <button class="qstimSpeak" data-q="stimSpeak" type="button" aria-label="Nghe lời chào" hidden>🔊</button>
     </div>
     <div class="qopts" data-q="opts"></div>
     <p class="qmsg" data-q="msg"></p>
