@@ -8,7 +8,7 @@ import {
 } from './data.js';
 import { createGlobe } from './globe.js';
 import { createLabels } from './labels.js';
-import { createQuiz } from './quiz.js';
+import { createQuiz, GAME_MODES } from './quiz.js';
 import { LEGEND_VI, contStart, palette } from './palette.js';
 import { llv } from './geo.js';
 import { initCosmicBackground, showSelectionRing, staggerEntrance, hideAllPanels } from './effects.js';
@@ -49,6 +49,25 @@ const prefs = (() => {
   try { return JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { return {}; }
 })();
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch { } };
+const GAME_PROGRESS_KEY = 'earth3d:games:v1';
+const readGameProgress = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(GAME_PROGRESS_KEY) || '{}');
+    return {
+      age: saved.age === 'older' ? 'older' : 'easy',
+      stars: Number.isSafeInteger(saved.stars) && saved.stars >= 0 ? saved.stars : 0,
+      rounds: Number.isSafeInteger(saved.rounds) && saved.rounds >= 0 ? saved.rounds : 0,
+      learned: saved.learned && typeof saved.learned === 'object' && !Array.isArray(saved.learned)
+        ? Object.fromEntries(Object.entries(saved.learned).filter(([iso, value]) =>
+          /^[A-Z]{3}$/.test(iso) && Number.isSafeInteger(value) && value >= 0).map(([iso, value]) => [iso, Math.min(value, 99)]))
+        : {},
+    };
+  } catch { return { age: 'easy', stars: 0, rounds: 0, learned: {} }; }
+};
+let gameProgress = readGameProgress();
+const saveGameProgress = () => {
+  try { localStorage.setItem(GAME_PROGRESS_KEY, JSON.stringify(gameProgress)); } catch { /* Session remains playable without storage. */ }
+};
 
 export async function boot() {
   const loading = $('loading');
@@ -77,17 +96,31 @@ export async function boot() {
   const cosmic = initCosmicBackground();
 
   /* ---------- globe + nhãn ---------- */
+  let quiz = null;
   const globe = createGlobe({
     stage: $('stage'),
     onSelect: (m, f) => {
-      // Country selection opens one surface only. Showing both the quick card
-      // and the detail sheet caused stacked popups, especially on mobile.
+      if (quiz?.isOpen) {
+        if (quiz.isTouchMode && m) {
+          const accepted = quiz.answerCountry(m.cca3);
+          if (!accepted) {
+            const target = db.metaBy3.get(quiz.targetIso);
+            globe.clearSelection(false);
+            if (target) globe.flyContinent(target);
+          }
+        }
+        renderCard(null);
+        renderSheet(null);
+        labels.clear();
+        syncCountryHighlight();
+        return;
+      }
+      // Keep only one country surface open; don't stack a quick card and detail sheet.
       renderCard(null);
       renderSheet(m);
+      if (m) addStamp(m);
       labels.clear();
       syncCountryHighlight();
-      // Selection ripple effect at click position
-      // f is the feature; we need screen coords. Use globe.project with anchor.
       if (m?.latlng?.length) {
         const proj = globe.project(m.latlng[0], m.latlng[1], globe.labelRadius(true));
         if (proj) showSelectionRing(proj.x, proj.y);
@@ -96,10 +129,23 @@ export async function boot() {
   });
   const labels = createLabels({ host: $('labels'), globe });
 
-  const quiz = createQuiz({
+  quiz = createQuiz({
     host: $('quiz'),
     globe,
     onFly: (iso) => globe.goToIso(iso),
+    onFlyContinent: (m) => globe.flyContinent(m),
+    onClearSelection: () => globe.clearSelection(false),
+    onCorrect: (m) => {
+      addStamp(m);
+      gameProgress.stars++;
+      gameProgress.learned[m.cca3] = Math.min(99, (gameProgress.learned[m.cca3] || 0) + 1);
+      saveGameProgress();
+    },
+    onRoundComplete: () => {
+      gameProgress.rounds++;
+      saveGameProgress();
+    },
+    onSpeak: (text, lang) => speakGreeting(text, lang),
   });
 
   /* ---------- danh sách quốc gia + du lịch ---------- */
@@ -137,6 +183,10 @@ export async function boot() {
   const flightTo = $('flightTo');
   const flightStart = $('flightStart');
   const flightStop = $('flightStop');
+  const gameMenu = $('gameMenu');
+  const gameMenuClose = $('gameMenuClose');
+  const gameModes = $('gameModes');
+  const gameAgeButtons = [...document.querySelectorAll('[data-game-age]')];
 
   const foldText = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -318,6 +368,89 @@ export async function boot() {
   }
   tourToggle.onclick = () => (touring ? stopTour() : startTour());
 
+  function renderGameMenu() {
+    for (const button of gameAgeButtons) {
+      const selected = button.dataset.gameAge === gameProgress.age;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
+    gameModes.replaceChildren();
+    for (const game of GAME_MODES) {
+      if (game.minAge === 'older' && gameProgress.age !== 'older') continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'gameMode';
+      button.dataset.game = game.id;
+      button.disabled = !quiz.canStart(game.id, gameProgress.age);
+      const icon = document.createElement('span');
+      icon.className = 'gameModeIcon';
+      icon.textContent = game.icon;
+      const copy = document.createElement('span');
+      const title = document.createElement('strong');
+      title.textContent = game.title;
+      const description = document.createElement('small');
+      description.textContent = game.description;
+      copy.append(title, description);
+      button.append(icon, copy);
+      button.addEventListener('click', () => {
+        if (game.id === 'explore') {
+          closeGameMenu();
+          globe.clearSelection(false);
+          globe.resetView();
+          return;
+        }
+        closeGameMenu();
+        globe.stopFlight();
+        globe.clearSelection(false);
+        globe.resetView();
+        globe.state.spin = false;
+        const spinInput = $('swSpin');
+        if (spinInput) spinInput.checked = false;
+        prefs.spin = false;
+        savePrefs();
+        if (!quiz.start(game.id, gameProgress.age)) openGameMenu();
+      });
+      gameModes.append(button);
+    }
+  }
+
+  function openGameMenu() {
+    if (quiz.isOpen) quiz.hide();
+    stopTour();
+    hideAllPanels();
+    openCountryDrawer(false);
+    flightPanel.hidden = true;
+    btnFlights.classList.remove('on');
+    btnFlights.setAttribute('aria-expanded', 'false');
+    if (globe.iso) globe.clearSelection(false);
+    renderCard(null);
+    renderSheet(null);
+    globe.stopFlight();
+    gameMenu.hidden = false;
+    gameMenu.setAttribute('aria-hidden', 'false');
+    renderGameMenu();
+    gameMenuClose.focus({ preventScroll: true });
+  }
+
+  function closeGameMenu() {
+    if (gameMenu.hidden) return;
+    gameMenu.hidden = true;
+    gameMenu.setAttribute('aria-hidden', 'true');
+    $('btnQuiz').focus({ preventScroll: true });
+  }
+
+  gameAgeButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      gameProgress.age = button.dataset.gameAge === 'older' ? 'older' : 'easy';
+      saveGameProgress();
+      renderGameMenu();
+    });
+  });
+  gameMenuClose.onclick = closeGameMenu;
+  gameMenu.addEventListener('pointerdown', event => {
+    if (event.target === gameMenu) closeGameMenu();
+  });
+
   // Chạm vùng biển trống trong lúc du lịch thì dừng du lịch.
   const _clearSelection = globe.clearSelection.bind(globe);
   globe.clearSelection = (zoomOut = false) => { stopTour(); _clearSelection(zoomOut); };
@@ -369,7 +502,9 @@ export async function boot() {
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && countryDrawer.classList.contains('open')) openCountryDrawer(false);
+    if (e.key !== 'Escape') return;
+    if (!gameMenu.hidden) closeGameMenu();
+    else if (countryDrawer.classList.contains('open')) openCountryDrawer(false);
   });
 
   setLoading('Đang dựng bản đồ…');
@@ -603,8 +738,14 @@ export async function boot() {
 
   /* ---------- hộ chiếu: lưu các nước đã xem ---------- */
   const PASS = 'earth3d:passport:v1';
-  const passGet = () => { try { return JSON.parse(localStorage.getItem(PASS) || '[]'); } catch { return []; } };
-  const passSet = (a) => { try { localStorage.setItem(PASS, JSON.stringify(a)); } catch { } };
+  const passGet = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PASS) || '[]');
+      return Array.isArray(saved) ? [...new Set(saved.filter(iso => typeof iso === 'string'
+        && /^[A-Z]{3}$/.test(iso) && db.metaBy3.has(iso)))].slice(0, 250) : [];
+    } catch { return []; }
+  };
+  const passSet = (values) => { try { localStorage.setItem(PASS, JSON.stringify(values)); } catch { } };
 
   function updatePass() {
     const a = passGet();
@@ -621,14 +762,40 @@ export async function boot() {
 
   function renderPassport() {
     const a = passGet();
-    $('passSummary').textContent = a.length
-      ? `Bé đã khám phá ${a.length} nước. Mỗi con tem là một nước đã xem.`
-      : 'Chưa có con tem nào. Chạm một nước trên quả cầu để lấy tem.';
-    $('passGrid').innerHTML = a.slice().reverse().slice(0, 40).map(iso => {
+    $('passSummary').textContent = `${a.length} quốc gia đã khám phá · ${gameProgress.stars} sao · ${gameProgress.rounds} vòng chơi`;
+    const learnedCount = Object.values(gameProgress.learned).filter(value => value >= 3).length;
+    const exploredContinents = new Set(a.map(iso => continentKey(db.metaBy3.get(iso)))
+      .filter(key => ['Asia', 'Europe', 'Africa', 'North America', 'South America', 'Oceania'].includes(key)));
+    const medals = [
+      ['🧭', '5 chuyến đi', a.length >= 5],
+      ['🌍', '20 quốc gia', a.length >= 20],
+      ['⭐', '10 ngôi sao', gameProgress.stars >= 10],
+      ['🏅', '3 vòng chơi', gameProgress.rounds >= 3],
+      ['🎓', '5 nước đã nhớ', learnedCount >= 5],
+      ['🗺️', 'Đủ 6 châu lục', exploredContinents.size >= 6],
+    ];
+    $('passMedals').replaceChildren(...medals.map(([icon, title, earned]) => {
+      const item = document.createElement('div');
+      item.className = `gameMedal${earned ? '' : ' locked'}`;
+      item.setAttribute('aria-label', `${title}${earned ? ' — đã đạt' : ' — chưa đạt'}`);
+      const badge = document.createElement('span');
+      badge.textContent = icon;
+      item.append(badge, document.createTextNode(title));
+      return item;
+    }));
+    const grid = $('passGrid');
+    grid.replaceChildren();
+    for (const iso of a.slice().reverse().slice(0, 40)) {
       const m = db.metaBy3.get(iso);
-      if (!m) return '';
-      return `<div class="stamp">${flagHtml(m.cca2)}<span>${viCountryName(m)}</span></div>`;
-    }).join('');
+      if (!m) continue;
+      const stamp = document.createElement('div');
+      stamp.className = `stamp${gameProgress.learned[iso] >= 3 ? ' mastered' : ''}`;
+      stamp.innerHTML = flagHtml(m.cca2);
+      const name = document.createElement('span');
+      name.textContent = viCountryName(m);
+      stamp.append(name);
+      grid.append(stamp);
+    }
   }
 
   updatePass();
@@ -655,7 +822,7 @@ export async function boot() {
     renderSheet(null);
     labels.clear();
   };
-  $('btnQuiz').onclick = () => { stopTour(); hideAllPanels(); quiz.toggle(); };
+  $('btnQuiz').onclick = openGameMenu;
   $('btnDetail').onclick = () => {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) renderSheet(m);
@@ -759,6 +926,27 @@ export async function boot() {
     }
   }
 
+  function speakGreeting(text, lang) {
+    const synth = window.speechSynthesis;
+    if (!text || !synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+      speak(text);
+      return;
+    }
+    try {
+      synth.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      utterance.lang = lang || 'vi-VN';
+      utterance.rate = .9;
+      const voice = synth.getVoices().find(item => item.lang?.toLowerCase() === utterance.lang.toLowerCase());
+      if (voice) utterance.voice = voice;
+      synth.speak(utterance);
+      if (synth.paused) synth.resume();
+    } catch (error) {
+      console.warn('greeting speech', error);
+      speak(text);
+    }
+  }
+
 /* ---------- công tắc lớp hiển thị ---------- */
   const LAYERS = [
     ['swWater', 'water', false],
@@ -820,19 +1008,20 @@ export async function boot() {
 
   /* ---------- phím tắt ---------- */
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || quiz.isOpen) return;
+    if (e.target.tagName === 'INPUT' || quiz.isOpen || !gameMenu.hidden) return;
     const k = e.key.toLowerCase();
     if (k === '/') { e.preventDefault(); searchInput.focus(); }
     else if (k === 'r') randomCountry();
     else if (k === 'h') globe.resetView(), renderCard(null), renderSheet(null);
     else if (k === 'l') $('btnLegend').click();
     else if (k === 'y') $('btnLayers').click();
-    else if (k === 'q') quiz.toggle();
+    else if (k === 'q') openGameMenu();
     else if (k === 'escape') { hideAllPanels(); closeResults(); }
   });
 
   /* ---------- nút về góc nhìn đầu (Android) ---------- */
   window.__earthBack = () => {
+    if (!gameMenu.hidden) { closeGameMenu(); return true; }
     if (quiz.isOpen) { quiz.hide(); return true; }
     if ($('sheet').classList.contains('open')) { renderSheet(null); return true; }
     if ($('card').classList.contains('show')) { renderCard(null); return true; }

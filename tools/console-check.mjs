@@ -51,6 +51,24 @@ try {
   // country flight controls in the deployed browser, not only static markup.
   const interaction = {};
   try {
+    await page.click('#btnQuiz');
+    await page.waitForSelector('#gameMenu:not([hidden])');
+    interaction.easyGameModes = await page.$$eval('#gameModes [data-game]', buttons => buttons.map(button => button.dataset.game));
+    await page.click('[data-game-age="older"]');
+    interaction.olderGameModes = await page.$$eval('#gameModes [data-game]', buttons => buttons.map(button => button.dataset.game));
+    await page.click('#gameModes [data-game="capital"]');
+    await page.waitForSelector('#quiz.show[data-mode="capital"]');
+    interaction.capitalGameChoices = await page.$$eval('#quiz [data-q="opts"] button', buttons => buttons.length);
+    await page.click('#quiz [data-close]');
+    await page.waitForFunction(() => !document.getElementById('quiz').classList.contains('show'));
+    await page.click('#btnQuiz');
+    await page.waitForSelector('#gameMenu:not([hidden])');
+    await page.click('#gameModes [data-game="touch"]');
+    await page.waitForSelector('#quiz.show.touch-mode[data-mode="touch"]');
+    interaction.touchGameStarted = true;
+    await page.click('#quiz [data-close]');
+    await page.waitForFunction(() => !document.getElementById('quiz').classList.contains('show'));
+
     await page.click('#btnCountries');
     await page.waitForSelector('#countryDrawer.open');
     await page.click('#countryList .countryRow[data-iso="VNM"]');
@@ -75,6 +93,7 @@ try {
     await page.click('#flightStart');
     await page.waitForFunction(() => document.getElementById('flightPanel').hidden);
     interaction.flightStarted = true;
+    interaction.flightCountries = await page.evaluate(() => ({ from: document.getElementById('flightFrom').value, to: document.getElementById('flightTo').value }));
     await page.click('#btnFlights');
     await page.click('#flightStop');
     interaction.flightStopped = true;
@@ -95,14 +114,20 @@ try {
   }));
 
   if (!state.glbRequests.length) errors.push('GLB request missing from browser resource timing.');
-  if (!interaction.sheet || interaction.sheet.height > interaction.sheet.viewportHeight * 0.52) {
-    errors.push('Country detail sheet exceeds the half-viewport height limit.');
+  if (interaction.easyGameModes?.length !== 9 || interaction.olderGameModes?.length !== 11
+      || !interaction.olderGameModes.includes('touch') || !interaction.olderGameModes.includes('capital')
+      || interaction.capitalGameChoices !== 3 || !interaction.touchGameStarted) {
+    errors.push('The restored age-based game menu or its question modes failed.');
+  }
+  if (!interaction.sheet || interaction.sheet.height > interaction.sheet.viewportHeight * 0.36) {
+    errors.push('Country detail sheet exceeds the 35-percent viewport height limit.');
   }
   if (!interaction.selectionToggle?.sheetClosed || interaction.selectionToggle.activeCountries !== 0) {
     errors.push('Toggling the selected country did not clear selection and close the sheet.');
   }
-  if (!interaction.flightStarted || !interaction.flightStopped) {
-    errors.push('Country flight controls did not start and stop successfully.');
+  if (!interaction.flightStarted || !interaction.flightStopped
+      || interaction.flightCountries?.from === interaction.flightCountries?.to) {
+    errors.push('Country flight controls did not fly between two different countries.');
   }
   const result = {
     status: response?.status() ?? null,
