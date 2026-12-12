@@ -8,9 +8,11 @@
    Chỉ liệt kê những tệp thật sự tồn tại — không có "dự phòng" ở đây,
    vì một asset không tồn tại sẽ hỏng im lặng lúc chạy. */
 export const ASSETS = {
-  topo50: '../data/countries-50m.json',
-  meta:   '../data/countries.json',
-  wb:     '../data/wb-snapshot.json',
+  // Resolve from the app document root so both `/` and GitHub Pages' `/Earth3D/`
+  // project subpath work. `../data` escaped the project base on Pages.
+  topo50: './data/countries-50m.json',
+  meta:   './data/countries.json',
+  wb:     './data/wb-snapshot.json',
 };
 
 /* Diện tích đất liền toàn thế giới (km²) — mốc để tính % số học. */
