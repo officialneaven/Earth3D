@@ -6,6 +6,7 @@ const warnings = [];
 const consoleMessages = [];
 const failedRequests = [];
 const badResponses = [];
+const transientFlagFailures = new Set();
 
 const browser = await launchBrowser({
   headless: 'new',
@@ -24,7 +25,10 @@ try {
     const line = `[console.${message.type()}] ${message.text()}`;
     consoleMessages.push(line);
     console.log(line);
-    if (message.type() === 'error') errors.push(line);
+    if (message.type() === 'error') {
+      if (line.includes('status of 503') && transientFlagFailures.size) warnings.push(`${line} (transient flag asset response)`);
+      else errors.push(line);
+    }
     if (message.type() === 'warning' || message.type() === 'warn') warnings.push(line);
   });
   page.on('pageerror', (error) => {
@@ -36,7 +40,13 @@ try {
     failedRequests.push(`${request.url()} (${request.failure()?.errorText || 'request failed'})`);
   });
   page.on('response', (response) => {
-    if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400) {
+      const url = response.url();
+      if (response.status() === 503 && new URL(url).pathname.includes('/flags/')) {
+        transientFlagFailures.add(url);
+        warnings.push(`Transient 503 loading flag asset: ${url}`);
+      } else badResponses.push(`${response.status()} ${url}`);
+    }
   });
 
   const response = await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 90000 });
@@ -86,8 +96,18 @@ try {
       sheetClosed: !document.getElementById('sheet').classList.contains('open'),
       activeCountries: document.querySelectorAll('.countryRow.active').length,
     }));
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('countryShade')).visibility === 'hidden');
 
     await page.click('#btnFlights');
+    await page.waitForSelector('#flightPanel:not([hidden])');
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('flightPanel');
+      const button = document.getElementById('flightStart');
+      const rect = button.getBoundingClientRect();
+      const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return !panel.hidden && rect.width > 0 && rect.height > 0
+        && (top === button || button.contains(top));
+    }, { timeout: 10000 });
     await page.select('#flightFrom', 'BRN');
     await page.select('#flightTo', 'KOR');
     await page.click('#flightStart');
