@@ -1,12 +1,11 @@
 /* Kiểm tra riêng chế độ hỏi đáp: bấm nút rồi báo cáo vị trí/kích thước
    và chụp ảnh. Chạy: node tools/quizcheck.mjs                                */
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.mjs';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const URL = process.env.URL || 'http://localhost:8899/index.html';
 
-const browser = await puppeteer.launch({
-  executablePath: EDGE, headless: 'new',
+const browser = await launchBrowser({
+  headless: 'new',
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
     '--enable-unsafe-swiftshader', '--window-size=2176,1080'],
   defaultViewport: { width: 2176, height: 1080, deviceScaleFactor: 1 },

@@ -1,10 +1,9 @@
 /* Kiểm thử tự động: mô phỏng OPPO Find N5 ở tư thế ngang, bắt lỗi console,
    kiểm tra app đã dựng xong, rồi chụp ảnh các trạng thái chính.
    Chạy: node tools/shoot.mjs                                                    */
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.mjs';
 import { mkdirSync } from 'node:fs';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const URL = process.env.URL || 'http://localhost:8899/index.html';
 const OUT = '.shots';
 
@@ -17,8 +16,7 @@ mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-const browser = await puppeteer.launch({
-  executablePath: EDGE,
+const browser = await launchBrowser({
   headless: 'new',
   args: [
     '--no-sandbox', '--disable-dev-shm-usage',

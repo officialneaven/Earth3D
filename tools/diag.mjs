@@ -1,12 +1,10 @@
 /* Chẩn đoán nhanh: in ra mọi request lỗi + exception để tìm nguyên nhân app
    không khởi động. Chạy: node tools/diag.mjs                                */
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.mjs';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const URL = process.env.URL || 'http://localhost:8899/index.html';
 
-const browser = await puppeteer.launch({
-  executablePath: EDGE,
+const browser = await launchBrowser({
   headless: 'new',
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
     '--enable-unsafe-swiftshader', '--window-size=1400,900'],

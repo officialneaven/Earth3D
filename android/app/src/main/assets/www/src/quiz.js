@@ -10,7 +10,7 @@
    Nguyên tắc: luôn có 4 lựa chọn, trong đó đúng 1 và 3 sai gần giống
    (cùng châu lục / cùng khu vực) để câu hỏi có sức phân biệt thật.
    ========================================================================== */
-import { db, viCountryName, continentName, viRegionName, flagEmoji } from './data.js';
+import { db, viCountryName, continentName, viRegionName, flagEmoji, flagHtml } from './data.js';
 
 const TYPES = ['flag', 'capital', 'area', 'continent', 'region', 'pop'];
 const PRAISE = ['Chính xác!', 'Tuyệt vời!', 'Đúng rồi!', 'Giỏi lắm!', 'Chuẩn!'];
@@ -68,7 +68,7 @@ export function createQuiz({ host, globe, onFly }) {
   function build(type) {
     const m = pick(pool);
     const opts = distractors(m);
-    const flag = m.flag || flagEmoji(m.cca2);
+    const flag = flagHtml(m.cca2);
 
     switch (type) {
       case 'flag':
@@ -165,7 +165,7 @@ export function createQuiz({ host, globe, onFly }) {
     el.stem.textContent = q.stem;
     if (q.stim) {
       el.stim.hidden = false;
-      el.stimIcon.textContent = q.stim.icon;
+      el.stimIcon.innerHTML = q.stim.icon;
       el.stimCap.textContent = q.stim.cap || '';
     } else {
       el.stim.hidden = true;
@@ -173,7 +173,7 @@ export function createQuiz({ host, globe, onFly }) {
 
     el.opts.innerHTML = q.opts.map(m =>
       `<button class="opt-b" data-iso="${m.cca3}">`
-      + `<span class="em">${m.flag || flagEmoji(m.cca2)}</span>`
+      + `<span class="em">${flagHtml(m.cca2)}</span>`
       + `<span class="t">${escapeHtml(viCountryName(m))}</span></button>`).join('');
     el.opts.querySelectorAll('.opt-b').forEach(b => { b.onclick = () => answer(b); });
     updateScore();

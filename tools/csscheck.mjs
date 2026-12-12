@@ -1,12 +1,11 @@
 /* Liệt kê chính xác các rule mà trình duyệt thực sự parse được, tìm chỗ CSS
    bị đứt. Chạy: node tools/csscheck.mjs                                      */
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.mjs';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const URL = process.env.URL || 'http://localhost:8899/index.html';
 
-const browser = await puppeteer.launch({
-  executablePath: EDGE, headless: 'new',
+const browser = await launchBrowser({
+  headless: 'new',
   args: ['--no-sandbox', '--disable-dev-shm-usage'],
 });
 const page = await browser.newPage();

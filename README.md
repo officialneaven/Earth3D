@@ -46,11 +46,16 @@ npm run shoot        # ảnh nằm trong .shots/
 Các bài kiểm tra khác:
 
 ```bash
+npm run audit             # audit offline: cú pháp JS, đường dẫn import/tài nguyên, Git LFS
 node tools/htmlcheck.mjs   # kiểm tra phần tử UI có bị lồng nhầm không
 node tools/csscheck.mjs    # xem trình duyệt parse được bao nhiêu rule CSS
 node tools/quizcheck.mjs   # kiểm tra chế độ hỏi đáp
 node tools/diag.mjs        # in lỗi console + trạng thái DOM
 ```
+
+Các bài kiểm tra Puppeteer dùng Chrome/Chromium/Edge tìm thấy trên `PATH`;
+đặt `BROWSER_PATH` nếu trình duyệt ở vị trí riêng. Server dev bind `0.0.0.0`
+để có thể xem qua môi trường preview.
 
 ---
 
