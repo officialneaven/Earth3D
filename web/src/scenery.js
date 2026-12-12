@@ -231,6 +231,18 @@ export function createScenery() {
       child.position.copy(p2);
     }
 
+    /* Các node được animation điều khiển: holder đặt tại gốc để không bị
+       "nhân đôi" vị trí (position holder + position animation). */
+    const rootNames = root.children.map(c => c.name).filter(Boolean);
+    const animatedNames = new Set();
+    for (const clip of (gltf.animations || [])) {
+      for (const track of clip.tracks) {
+        for (const rn of rootNames) {
+          if (track.name === rn || track.name.startsWith(rn + '.')) { animatedNames.add(rn); break; }
+        }
+      }
+    }
+
     /* Bọc mỗi asset trong holder tại chỗ: thu nhỏ holder thì asset nhỏ đi
        nhưng vẫn nằm nguyên trên mặt cầu (không bị quả cầu nuốt khi zoom). */
     holders = [];
@@ -238,7 +250,11 @@ export function createScenery() {
       if (!child.position) continue;
       const h = new THREE.Group();
       h.name = 'hold_' + child.name;
-      h.position.copy(child.position);
+      if (animatedNames.has(child.name)) {
+        h.position.set(0, 0, 0);
+      } else {
+        h.position.copy(child.position);
+      }
       child.position.set(0, 0, 0);
       h.add(child);
       root.add(h);
@@ -266,8 +282,8 @@ export function createScenery() {
         if (c.position && c.position.length() > 0.01) {
           const worldPos = h.position.clone().add(c.position);
           const r = worldPos.length();
-          if (r > 0 && r < 1.05) {
-            const target = worldPos.clone().setLength(1.05);
+          if (r > 0 && r < 1.0) {
+            const target = worldPos.clone().setLength(1.0);
             c.position.copy(target.sub(h.position));
           }
         }
