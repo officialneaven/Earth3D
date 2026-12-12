@@ -27,10 +27,6 @@ desktop.ini
 # --- Bản gốc cũ ---
 earth_v1_0.html
 
-# --- Nguồn tải về, không cần deploy ---
-3D/
-country-flags-main/
-.agents/
 
 # --- File tạm ---
 *.bak
