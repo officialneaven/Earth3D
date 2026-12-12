@@ -57,8 +57,8 @@ try {
   }, { timeout: 120000 });
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
-  // Exercise the new country-selection toggle, half-height detail panel, and
-  // country flight controls in the deployed browser, not only static markup.
+  // Exercise country selection/audio controls and country flight controls in
+  // the deployed browser, not only static markup.
   const interaction = {};
   try {
     await page.click('#btnQuiz');
@@ -81,19 +81,19 @@ try {
 
     await page.click('#btnCountries');
     await page.waitForSelector('#countryDrawer.open');
+    await page.waitForFunction(() => document.querySelectorAll('.countryAudio').length > 200);
+    interaction.countryAudioButtons = await page.$$eval('.countryAudio', buttons => buttons.length);
+    interaction.detailPanelRemoved = await page.evaluate(() => !document.querySelector('#sheet, .tabs'));
     await page.click('#countryList .countryRow[data-iso="VNM"]');
-    await page.waitForSelector('#sheet.open');
+    await page.waitForSelector('#card.show');
+    interaction.selectedCountry = await page.$eval('#cName', element => element.textContent);
     await page.waitForFunction(() => getComputedStyle(document.getElementById('countryShade')).visibility === 'hidden');
-    interaction.sheet = await page.evaluate(() => {
-      const rect = document.getElementById('sheet').getBoundingClientRect();
-      return { height: rect.height, viewportHeight: innerHeight };
-    });
     await page.click('#btnCountries');
     await page.waitForSelector('#countryDrawer.open');
     await page.click('#countryList .countryRow.active');
-    await page.waitForFunction(() => !document.getElementById('sheet').classList.contains('open'));
+    await page.waitForFunction(() => !document.getElementById('card').classList.contains('show'));
     interaction.selectionToggle = await page.evaluate(() => ({
-      sheetClosed: !document.getElementById('sheet').classList.contains('open'),
+      cardClosed: !document.getElementById('card').classList.contains('show'),
       activeCountries: document.querySelectorAll('.countryRow.active').length,
     }));
     await page.waitForFunction(() => getComputedStyle(document.getElementById('countryShade')).visibility === 'hidden');
@@ -142,11 +142,11 @@ try {
       || interaction.capitalGameChoices !== 3 || !interaction.touchGameStarted) {
     errors.push('The restored age-based game menu or its question modes failed.');
   }
-  if (!interaction.sheet || interaction.sheet.height > interaction.sheet.viewportHeight * 0.36) {
-    errors.push('Country detail sheet exceeds the 35-percent viewport height limit.');
+  if (!interaction.detailPanelRemoved || interaction.countryAudioButtons <= 200) {
+    errors.push('The detail panel should be removed and every country should expose an audio action.');
   }
-  if (!interaction.selectionToggle?.sheetClosed || interaction.selectionToggle.activeCountries !== 0) {
-    errors.push('Toggling the selected country did not clear selection and close the sheet.');
+  if (!interaction.selectionToggle?.cardClosed || interaction.selectionToggle.activeCountries !== 0) {
+    errors.push('Toggling the selected country did not clear the quick card and selection.');
   }
   if (!interaction.flightStarted || !interaction.flightStopped
       || interaction.flightCountries?.from !== 'BRN' || interaction.flightCountries?.to !== 'KOR'
