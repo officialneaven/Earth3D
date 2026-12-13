@@ -18,26 +18,34 @@ export function initCosmicBackground() {
     return;
   }
 
-  // Parallax effect on mouse/touch move — subtle depth
+  // Motion values live in the shared CSS token sheet.
+  const tokens = getComputedStyle(document.documentElement);
+  const tokenNumber = (name) => Number.parseFloat(tokens.getPropertyValue(name));
+  const zero = tokenNumber('--primitive-number-0');
+  const centerDivisor = tokenNumber('--primitive-number-2');
+  const rangeX = tokenNumber('--parallax-range-x');
+  const rangeY = tokenNumber('--parallax-range-y');
+  const easing = tokenNumber('--parallax-ease');
+  const nebulaFactor = tokenNumber('--parallax-nebula');
   let rafId = null;
-  let targetX = 0, targetY = 0;
-  let currentX = 0, currentY = 0;
+  let targetX = zero, targetY = zero;
+  let currentX = zero, currentY = zero;
 
   function onPointerMove(e) {
     const rect = cosmos.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    targetX = (e.clientX - cx) / rect.width * 30; // max 30px shift
-    targetY = (e.clientY - cy) / rect.height * 20;
+    const cx = rect.left + rect.width / centerDivisor;
+    const cy = rect.top + rect.height / centerDivisor;
+    targetX = (e.clientX - cx) / rect.width * rangeX;
+    targetY = (e.clientY - cy) / rect.height * rangeY;
   }
 
   function animateParallax() {
-    currentX += (targetX - currentX) * 0.05;
-    currentY += (targetY - currentY) * 0.05;
+    currentX += (targetX - currentX) * easing;
+    currentY += (targetY - currentY) * easing;
     const stars = cosmos.querySelector('.stars');
     const nebula = cosmos.querySelector('.nebula');
     if (stars) stars.style.transform = `translate(${currentX}px, ${currentY}px)`;
-    if (nebula) nebula.style.transform = `translate(${currentX * 0.5}px, ${currentY * 0.5}px)`;
+    if (nebula) nebula.style.transform = `translate(${currentX * nebulaFactor}px, ${currentY * nebulaFactor}px)`;
     rafId = requestAnimationFrame(animateParallax);
   }
 
@@ -64,18 +72,20 @@ export function showSelectionRing(clientX, clientY) {
   ring.className = 'selection-ring';
   ring.style.left = clientX + 'px';
   ring.style.top = clientY + 'px';
-  ring.style.width = ring.style.height = '12px';
-  ring.style.marginLeft = ring.style.marginTop = '-6px';
   document.body.appendChild(ring);
-  // Animation duration matches CSS (1.1s)
-  setTimeout(() => ring.remove(), 1100);
+  // Let the CSS animation own its duration so the timing has a single source.
+  ring.addEventListener('animationend', () => ring.remove(), { once: true });
 }
 
 /* ============================================================================
    Entrance animations — staggered reveal for UI panels.
    ========================================================================== */
 
-export function staggerEntrance(panels, baseDelay = 1200, step = 180) {
+export function staggerEntrance(panels, baseDelay, step) {
+  const tokens = getComputedStyle(document.documentElement);
+  baseDelay ??= Number.parseFloat(tokens.getPropertyValue('--entrance-delay'));
+  step ??= Number.parseFloat(tokens.getPropertyValue('--entrance-step'));
+  const hintOffset = Number.parseFloat(tokens.getPropertyValue('--hint-delay-offset'));
   panels.forEach((id, i) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -87,7 +97,7 @@ export function staggerEntrance(panels, baseDelay = 1200, step = 180) {
   });
   // Hint fade in
   const hint = document.getElementById('hint');
-  if (hint) setTimeout(() => hint.classList.add('fade'), baseDelay - 200);
+  if (hint) setTimeout(() => hint.classList.add('fade'), baseDelay - hintOffset);
 }
 
 export function hideAllPanels() {

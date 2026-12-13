@@ -328,7 +328,11 @@ export async function boot() {
   }
 
   /* ---------- du lịch 10 giây ---------- */
-  const TOUR_MS = 10000;
+  const rootTokens = getComputedStyle(document.documentElement);
+  const TOUR_MS = Number.parseFloat(rootTokens.getPropertyValue('--tour-duration-ms'));
+  const CLOCK_SECOND_MS = Number.parseFloat(rootTokens.getPropertyValue('--clock-second-ms'));
+  const PROGRESS_MIN = Number.parseFloat(rootTokens.getPropertyValue('--primitive-number-0'));
+  const PROGRESS_MAX = Number.parseFloat(rootTokens.getPropertyValue('--primitive-number-1'));
   let touring = false, tourTimer = null, tourDeadline = 0;
   function kidPool() {
     const big = countryOrder.filter((m) => m.area > 15000).map((m) => m.cca3);
@@ -340,8 +344,8 @@ export async function boot() {
     tourToggle.setAttribute('aria-pressed', String(touring));
     tourIcon.textContent = touring ? '⏸' : '▶';
     tourText.textContent = touring ? 'Dừng du lịch' : 'Du lịch · 10s';
-    tourCountdown.textContent = touring ? Math.ceil(remain / 1000) + 's' : '';
-    tourProgress.style.transform = 'scaleX(' + (touring ? 1 - Math.min(1, remain / TOUR_MS) : 0) + ')';
+    tourCountdown.textContent = touring ? Math.ceil(remain / CLOCK_SECOND_MS) + 's' : '';
+    tourProgress.style.transform = 'scaleX(' + (touring ? PROGRESS_MAX - Math.min(PROGRESS_MAX, remain / TOUR_MS) : PROGRESS_MIN) + ')';
   }
   function stopTour() {
     touring = false;
@@ -392,7 +396,8 @@ export async function boot() {
       button.disabled = !quiz.canStart(game.id, gameProgress.age);
       const icon = document.createElement('span');
       icon.className = 'gameModeIcon';
-      icon.textContent = game.icon;
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = game.icon;
       const copy = document.createElement('span');
       const title = document.createElement('strong');
       title.textContent = game.title;
@@ -495,7 +500,7 @@ export async function boot() {
       flightHudRoute.textContent = `✈ ${viCountryName(fromMeta)} → ${viCountryName(toMeta)}`;
       flightHudTimer.textContent = `0s / ${Math.ceil(duration)}s`;
       flightHudProgress.setAttribute('aria-valuenow', '0');
-      flightHudFill.style.transform = 'scaleX(0)';
+      flightHudFill.style.transform = 'scaleX(var(--primitive-number-0))';
       flightHud.hidden = false;
       flightPanel.dataset.flightDurationSeconds = String(duration);
       flightPanel.dataset.flightProgress = '0';
@@ -565,7 +570,7 @@ export async function boot() {
         flightHudLastSecond = elapsedSecond;
       }
     } else if (flightHudActive) {
-      flightHudFill.style.transform = 'scaleX(1)';
+      flightHudFill.style.transform = 'scaleX(var(--primitive-number-1))';
       flightHudProgress.setAttribute('aria-valuenow', '100');
       flightHud.hidden = true;
       flightHudActive = false;

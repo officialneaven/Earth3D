@@ -4,18 +4,20 @@
    ========================================================================== */
 import { db, viCountryName, continentName, viRegionName, flagEmoji } from './data.js';
 
+const modeIcon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+
 export const GAME_MODES = [
-  { id: 'flag', icon: '🏳️', title: 'Tìm lá cờ', description: 'Nghe tên nước rồi chọn lá cờ.' },
-  { id: 'reverse', icon: '🎏', title: 'Cờ nước nào?', description: 'Nhìn lá cờ và đoán tên nước.' },
-  { id: 'map', icon: '🌍', title: 'Đoán quốc gia', description: 'Tìm tên nước đang sáng trên địa cầu.' },
-  { id: 'landmark', icon: '🗼', title: 'Kỳ quan thế giới', description: 'Kỳ quan nổi tiếng nằm ở đâu?' },
-  { id: 'animal', icon: '🐼', title: 'Bạn thú đi đâu?', description: 'Tìm quê hương của các loài vật.' },
-  { id: 'capital', icon: '🏙️', title: 'Bé tìm thủ đô', description: 'Nghe tên thủ đô, tìm quốc gia.' , minAge: 'older' },
-  { id: 'touch', icon: '👆', title: 'Tìm trên địa cầu', description: 'Chạm đúng quốc gia trên bản đồ.', minAge: 'older' },
-  { id: 'continent', icon: '🗺️', title: 'Châu lục nào?', description: 'Tìm nước thuộc châu lục được hỏi.' },
-  { id: 'greeting', icon: '💬', title: 'Xin chào thế giới', description: 'Nghe lời chào và tìm quốc gia.' },
-  { id: 'nature', icon: '🏝️', title: 'Biển hay đất liền?', description: 'Tìm nước có biển hoặc nước nội lục.' },
-  { id: 'explore', icon: '🧭', title: 'Khám phá tự do', description: 'Tự xoay và khám phá địa cầu.' },
+  { id: 'flag', icon: modeIcon('<path d="M5 21V4m1 1h12l-3 4 3 4H6"/>'), title: 'Tìm lá cờ', description: 'Nghe tên nước rồi chọn lá cờ.' },
+  { id: 'reverse', icon: modeIcon('<path d="M5 21V4m1 1h12l-3 4 3 4H6M9 16h9l-2 3"/>'), title: 'Cờ nước nào?', description: 'Nhìn lá cờ và đoán tên nước.' },
+  { id: 'map', icon: modeIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18m0-18a15 15 0 0 0 0 18"/>'), title: 'Đoán quốc gia', description: 'Tìm tên nước đang sáng trên địa cầu.' },
+  { id: 'landmark', icon: modeIcon('<path d="m3 9 9-5 9 5M5 20h14M7 10v8m5-8v8m5-8v8M4 21h16"/>'), title: 'Kỳ quan thế giới', description: 'Kỳ quan nổi tiếng nằm ở đâu?' },
+  { id: 'animal', icon: modeIcon('<path d="M12 14c-3.5 0-6 2.1-6 4.5 0 1.5 1.2 2.5 3 2.5h6c1.8 0 3-1 3-2.5 0-2.4-2.5-4.5-6-4.5Z"/><circle cx="5.5" cy="9" r="1.7"/><circle cx="9.5" cy="6.5" r="1.7"/><circle cx="14.5" cy="6.5" r="1.7"/><circle cx="18.5" cy="9" r="1.7"/>'), title: 'Bạn thú đi đâu?', description: 'Tìm quê hương của các loài vật.' },
+  { id: 'capital', icon: modeIcon('<path d="M4 21V9h6v12m4 0V4h6v17M2 21h20M6 12h2m-2 3h2m8-7h2m-2 4h2m-2 4h2"/>'), title: 'Bé tìm thủ đô', description: 'Nghe tên thủ đô, tìm quốc gia.', minAge: 'older' },
+  { id: 'touch', icon: modeIcon('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="m20 4 2 2-6 6"/>'), title: 'Tìm trên địa cầu', description: 'Chạm đúng quốc gia trên bản đồ.', minAge: 'older' },
+  { id: 'continent', icon: modeIcon('<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/>'), title: 'Châu lục nào?', description: 'Tìm nước thuộc châu lục được hỏi.' },
+  { id: 'greeting', icon: modeIcon('<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>'), title: 'Xin chào thế giới', description: 'Nghe lời chào và tìm quốc gia.' },
+  { id: 'nature', icon: modeIcon('<path d="M3 17h18M5 17l4-7 3 4 3-6 5 9M7 21h10"/>'), title: 'Biển hay đất liền?', description: 'Tìm nước có biển hoặc nước nội lục.' },
+  { id: 'explore', icon: modeIcon('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.4 5.1-4.6 2 2-4.7 5-2.4Z"/>'), title: 'Khám phá tự do', description: 'Tự xoay và khám phá địa cầu.' },
 ];
 
 const EASY_ISOS = new Set([
