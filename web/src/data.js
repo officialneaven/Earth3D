@@ -25,6 +25,8 @@ export const WB_KEYS = ['pop', 'gdp', 'life', 'urban', 'growth', 'forest'];
 const VI_REGION = {
   Africa: 'Châu Phi', Americas: 'Châu Mỹ', Asia: 'Châu Á', Europe: 'Châu Âu',
   Oceania: 'Châu Đại Dương', Antarctic: 'Nam Cực', Antarctica: 'Nam Cực',
+  'Northern Africa':'Bắc Phi', 'Western Africa':'Tây Phi', 'Middle Africa':'Trung Phi',
+  'Eastern Africa':'Đông Phi', 'Southern Africa':'Nam Phi',
   'Northern Europe': 'Bắc Âu', 'Western Europe': 'Tây Âu', 'Eastern Europe': 'Đông Âu',
   'Southern Europe': 'Nam Âu', 'Central Asia': 'Trung Á', 'Eastern Asia': 'Đông Á',
   'South-Eastern Asia': 'Đông Nam Á', 'Southern Asia': 'Nam Á', 'Western Asia': 'Tây Á',
@@ -109,8 +111,31 @@ export const db = {
   world: { pop: null, gdp: null },
 };
 
-/** Nạp dữ liệu vòng bảo vệ bằng thông báo lỗi tiếng Việt thay vì crash trắng. */
-export async function loadAll(onProgress = () => {}) {
+// Ashmore shares Australia's ID. The polar cap is encoded as a ring
+// at -89.999° with the Antarctic shoreline as its hole.
+export function mapFeatures(topo) {
+  const features = topojson.feature(topo, topo.objects.countries).features;
+  const ids = new Map(), out = [];
+  const polygons = f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  for (const f of features) {
+    if (f.properties.name === 'Kosovo') f.id = 'XK';
+    if (f.id === '010') {
+      for (const poly of polygons(f)) {
+        if (poly.length > 1 && poly[0].every(p => p[1] < -89)) poly.shift();
+      }
+    }
+    if (f.id && ids.has(f.id)) {
+      const prev = ids.get(f.id);
+      prev.geometry = {type:'MultiPolygon', coordinates:[...polygons(prev), ...polygons(f)]};
+    } else {
+      ids.set(f.id, f);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
+export async function loadAll(onProgress = () => {}, prepareMap = topo => topo) {
   const get = async (url, label) => {
     onProgress(label);
     const res = await fetch(url, { cache: 'force-cache' });
@@ -124,12 +149,13 @@ export async function loadAll(onProgress = () => {}) {
     get(ASSETS.wb, 'Số liệu'),
   ]);
 
-  db.topo50 = topo;
-  db.features = topojson.feature(topo, topo.objects.countries).features;
+  db.topo50 = prepareMap(topo);
+  db.features = mapFeatures(db.topo50);
 
   for (const raw of rawMeta) {
     const m = normalizeMeta(raw);
-    if (m.ccn3) db.metaByNum.set(String(m.ccn3).padStart(3, '0'), m);
+    if (m.cca3 === 'KOS') db.metaByNum.set('0XK', m);
+    else if (m.ccn3) db.metaByNum.set(String(m.ccn3).padStart(3, '0'), m);
     if (m.cca3) db.metaBy3.set(m.cca3, m);
   }
 

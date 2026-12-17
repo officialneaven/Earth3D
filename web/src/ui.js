@@ -6,12 +6,12 @@
 import {
   db, loadAll, viCountryName, viRegionName, continentName, flagHtml,
 } from './data.js';
-import { createGlobe } from './globe.js';
+import { createGlobe, prepareMap } from './globe.js';
 import { createLabels } from './labels.js';
 import { createQuiz, GAME_MODES } from './quiz.js';
 import { LEGEND_VI, contStart, palette } from './palette.js';
-import { llv } from './geo.js';
-import { initCosmicBackground, showSelectionRing, staggerEntrance, hideAllPanels } from './effects.js';
+import { habitats } from './wildlife.js';
+import { staggerEntrance, hideAllPanels } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEAKER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>';
@@ -69,7 +69,7 @@ export async function boot() {
 
   setLoading('Đang tải dữ liệu…');
   try {
-    await loadAll((label) => setLoading(`Đang tải ${label.toLowerCase()}…`));
+    await loadAll((label) => setLoading(`Đang tải ${label.toLowerCase()}…`),prepareMap);
   } catch (e) {
     console.error(e);
     loading.hidden = true;
@@ -86,8 +86,8 @@ export async function boot() {
     if (audioResponse.ok) countryAudioFiles = (await audioResponse.json()).files || {};
   } catch { /* Keep voice features working with the local TTS fallback. */ }
 
-  /* ---------- Khởi tạo cosmic background ---------- */
-  const cosmic = initCosmicBackground();
+
+
 
   /* ---------- globe + nhãn ---------- */
   let quiz = null;
@@ -113,12 +113,20 @@ export async function boot() {
       if (m) addStamp(m);
       labels.clear();
       syncCountryHighlight();
-      if (m?.latlng?.length) {
-        const proj = globe.project(m.latlng[0], m.latlng[1], globe.labelRadius(true));
-        if (proj) showSelectionRing(proj.x, proj.y);
-      }
+
     },
   });
+  // Full overlays do not need a continuously rendered globe behind them.
+  const overlays = ['gameMenu','passport','voiceHelp','quiz'].map($);
+  const updateCover = () => {
+    globe.state.covered = overlays.some(el => el.id==='quiz'
+      ? el.classList.contains('show') && !['map','touch'].includes(el.dataset.mode)
+      : !el.hidden);
+    globe.state.dirty=true;
+  };
+  const coverObserver=new MutationObserver(updateCover);
+  for(const el of overlays) coverObserver.observe(el,{attributeFilter:['hidden','class','data-mode']});
+
   const labels = createLabels({ host: $('labels'), globe });
 
   quiz = createQuiz({
@@ -222,12 +230,11 @@ export async function boot() {
         if (!featureByIso.has(m.cca3)) continue;
         const option = document.createElement('option');
         option.value = m.cca3;
-        option.textContent = `${m.flag || '🌐'} ${viCountryName(m)}`;
+        option.textContent = viCountryName(m);
         select.append(option);
       }
     }
     const flightCountryCount = countryOrder.filter(m => featureByIso.has(m.cca3)).length;
-    renderCountryList();
     if (tourToggle) tourToggle.disabled = !countryOrder.length;
     if (btnFlights) btnFlights.disabled = flightCountryCount < 2;
   }
@@ -315,7 +322,8 @@ export async function boot() {
     if (open) {
       countryDrawer.removeAttribute('inert');
       countryFilter.value = '';
-      renderCountryList();
+      if (!countryRows.size || countryRows.size!==countryOrder.length) renderCountryList();
+      syncCountryHighlight();
       requestAnimationFrame(() => {
         const r = countryRows.get(globe.iso);
         if (r) r.scrollIntoView({ block: 'center' });
@@ -336,12 +344,14 @@ export async function boot() {
   }
   function updateTourUI(now = performance.now()) {
     const remain = Math.max(0, tourDeadline - now);
+    tourProgress.style.transform = 'scaleX(' + (touring ? 1 - Math.min(1, remain / TOUR_MS) : 0) + ')';
+    const countdown=touring ? Math.ceil(remain / 1000) + 's' : '';
+    if(tourCountdown.textContent===countdown && tourToggle.classList.contains('active')===touring) return;
     tourToggle.classList.toggle('active', touring);
     tourToggle.setAttribute('aria-pressed', String(touring));
     tourIcon.textContent = touring ? '⏸' : '▶';
     tourText.textContent = touring ? 'Dừng du lịch' : 'Du lịch · 10s';
-    tourCountdown.textContent = touring ? Math.ceil(remain / 1000) + 's' : '';
-    tourProgress.style.transform = 'scaleX(' + (touring ? 1 - Math.min(1, remain / TOUR_MS) : 0) + ')';
+    tourCountdown.textContent = countdown;
   }
   function stopTour() {
     touring = false;
@@ -367,6 +377,7 @@ export async function boot() {
   function startTour() {
     if (!countryOrder.length) return;
     touring = true;
+    if (globe.flightProgress!==null) stopCountryFlight();
     if (globe.state) globe.state.spin = false;
     const spinInput = $('swSpin');
     if (spinInput) spinInput.checked = false;
@@ -464,11 +475,19 @@ export async function boot() {
   btnCountries.onclick = () => openCountryDrawer(!countryDrawer.classList.contains('open'));
   btnFlights.onclick = () => {
     const open = flightPanel.hidden;
-    if (open) openCountryDrawer(false);
+    hideAllPanels();
+    flightStop.hidden = globe.flightProgress===null;
+    if (open) {
+      openCountryDrawer(false);
+      if (globe.iso) flightFrom.value=globe.iso;
+      if (!flightFrom.value) flightFrom.value='VNM';
+      if (!flightTo.value || flightTo.value===flightFrom.value) flightTo.value=flightFrom.value==='JPN'?'AUS':'JPN';
+    }
     flightPanel.hidden = !open;
     btnFlights.classList.toggle('on', open);
     btnFlights.setAttribute('aria-expanded', String(open));
   };
+  $('flightClose').onclick=()=>btnFlights.click();
   function stopCountryFlight() {
     globe.stopFlight();
     flightHudActive = false;
@@ -482,7 +501,7 @@ export async function boot() {
     const to = featureByIso.get(flightTo.value);
     if (!from || !to || flightFrom.value === flightTo.value) {
       flightStart.textContent = 'Chọn hai quốc gia khác nhau';
-      setTimeout(() => { flightStart.textContent = 'Bay theo máy bay'; }, 1800);
+      setTimeout(() => { flightStart.textContent = 'Cất cánh'; }, 1800);
       return;
     }
     stopTour();
@@ -550,7 +569,11 @@ export async function boot() {
   // Nhãn được vẽ lại mỗi khung hình; chỉ chạy khi thật sự có thay đổi.
   let lastDirty = true;
   globe.onFrame = () => {
-    if (globe.state.dirty || lastDirty) { labels.update(); lastDirty = false; }
+    if (globe.state.dirty || lastDirty) {
+      if (quiz.isOpen || globe.flightProgress!==null) labels.clear();
+      else labels.update();
+      lastDirty = false;
+    }
     if (touring) updateTourUI();
     const progress = globe.flightProgress;
     if (flightHudActive && progress !== null) {
@@ -582,7 +605,7 @@ export async function boot() {
         return m?.region === reg || (reg === 'Antarctic' && m?.name?.common === 'Antarctica');
       }).length;
       if (!n) return '';
-      return `<div><i style="--swatch:${palette[base]}"></i>${LEGEND_VI[reg]}</div>`;
+      return `<div><i style="background:${palette[base+4]}"></i>${LEGEND_VI[reg]}</div>`;
     }).join('');
   }
 
@@ -593,9 +616,10 @@ export async function boot() {
       card.classList.remove('show');
       return;
     }
+    $('cIcon').textContent = habitats[m.cca3]?.[3] || '';
     $('cFlag').innerHTML = flagHtml(m.cca2);
     $('cName').textContent = viCountryName(m);
-    $('cSub').textContent = [continentName(m), viRegionName(m.subregion)].filter(Boolean).join(' · ');
+    $('cSub').textContent = [...new Set([continentName(m), viRegionName(m.subregion)].filter(x=>x && x!=='—'))].join(' · ');
 
     const pop = db.wb.pop.get(m.cca3);
     set($('cArea'), fmtInt(m.area) + ' km²');
@@ -649,6 +673,7 @@ export async function boot() {
     results.querySelectorAll('.res').forEach(b => {
       b.onclick = () => {
         searchInput.value = '';
+        $('clear').classList.remove('show');
         closeResults();
         globe.goToIso(b.dataset.iso);
         searchInput.blur();
@@ -772,18 +797,29 @@ export async function boot() {
   /* ---------- nút công cụ ---------- */
   const togglePanel = (panel, btn) => {
     const on = panel.classList.contains('show');
+    if(!flightPanel.hidden) btnFlights.click();
+    hideAllPanels();
+    btn.setAttribute('aria-expanded',String(!on));
     if (on) { panel.classList.remove('show'); btn.classList.remove('on'); }
     else { panel.classList.add('show'); btn.classList.add('on'); }
   };
   $('btnLayers').onclick = () => togglePanel($('layers'), $('btnLayers'));
   $('btnLegend').onclick = () => togglePanel($('legend'), $('btnLegend'));
 
+  function closePopovers() {
+    if(!flightPanel.hidden) btnFlights.click();
+    hideAllPanels();
+  }
+  document.addEventListener('pointerdown',e=>{
+    if (!e.target.closest('#layers,#legend,#flightPanel,#btnLayers,#btnLegend,#btnFlights')) closePopovers();
+  });
   $('btnRandom').onclick = () => { stopTour(); randomCountry(); };
   $('btnReset').onclick = () => {
     stopTour();
     if (globe.flightProgress !== null) globe.recenterFlight();
     else globe.resetView();
     renderCard(null);
+    syncCountryHighlight();
     labels.clear();
   };
   $('btnQuiz').onclick = openGameMenu;
@@ -832,11 +868,6 @@ export async function boot() {
     const m = globe.iso ? db.metaBy3.get(globe.iso) : null;
     if (m) speakCountry(m);
   };
-
-  // Chạm ra ngoài thì đóng mọi bảng bật lên.
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.layers,.legend,#btnLayers,#btnLegend')) hideAllPanels();
-  });
 
   function randomCountry() {
     // Ưu tiên nước đủ thông tin và đủ lớn để trẻ dễ nhìn thấy trên cầu.
@@ -959,6 +990,7 @@ export async function boot() {
   /* ---------- phím tắt ---------- */
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || quiz.isOpen || !gameMenu.hidden) return;
+    if ((!$('passport').hidden || !voiceHelp.hidden || e.target.tagName==='SELECT') && e.key!=='Escape') return;
     const k = e.key.toLowerCase();
     if (k === '/') { e.preventDefault(); searchInput.focus(); }
     else if (k === 'r') randomCountry();
@@ -966,14 +998,19 @@ export async function boot() {
     else if (k === 'l') $('btnLegend').click();
     else if (k === 'y') $('btnLayers').click();
     else if (k === 'q') openGameMenu();
-    else if (k === 'escape') { hideAllPanels(); closeResults(); }
+    else if (k === 'escape') { closePopovers(); closeResults(); $('passport').hidden=true; closeVoiceHelp(); }
   });
 
   /* ---------- nút về góc nhìn đầu (Android) ---------- */
   window.__earthBack = () => {
     if (!gameMenu.hidden) { closeGameMenu(); return true; }
     if (quiz.isOpen) { quiz.hide(); return true; }
-    if ($('card').classList.contains('show')) { renderCard(null); return true; }
+    if (!voiceHelp.hidden) { closeVoiceHelp(); return true; }
+    if (!$('passport').hidden) { $('passport').hidden=true; return true; }
+    if (countryDrawer.classList.contains('open')) {openCountryDrawer(false); return true;}
+    if (!flightPanel.hidden || document.querySelector('.layers.show,.legend.show')) {closePopovers();return true;}
+    if (flightHudActive) {stopCountryFlight();return true;}
+    if ($('card').classList.contains('show')) { $('btnCardClose').click(); return true; }
     return false;
   };
 

@@ -13,8 +13,8 @@ export const LEGEND_VI = {
 /* Khoảng hue hẹp và tách biệt cố ý: 6 châu luôn ra 6 họ màu rõ rệt.
    Châu Á chỉ quanh đỏ-hồng, không chạy sang xanh lá của Châu Phi. */
 const HUES = {
-  Africa: [24, 42], Americas: [132, 152], Asia: [344, 356],
-  Europe: [214, 236], Oceania: [168, 186], Antarctic: [196, 214],
+  Africa: [23, 44], Americas: [95, 139], Asia: [345, 372],
+  Europe: [273, 304], Oceania: [48, 65], Antarctic: [40, 55],
 };
 
 export const UNKNOWN_REGION = '__other';
@@ -32,16 +32,16 @@ for (const reg of Object.keys(HUES)) {
     const h = (h0 + (h1 - h0) * (((i * HUE_STEP) % SHADES) / (SHADES - 1)) + 360) % 360;
     // Nam Cực là mảng băng nên giữ sáng nhạt; các châu khác dùng màu đậm cho dễ nhìn.
     // Biên độ lightness phải RỘNG, nếu không Mỹ/Brazil/Canada sẽ ra cùng một sắc xanh nhạt.
-    const sat = reg === 'Antarctic' ? 26 : 82 + ((i * 5) % 3) * 7;
-    const l = reg === 'Antarctic' ? 84 : 33 + (i / (SHADES - 1)) * 31 + (i % 2 ? 2.5 : -2.5);
-    palette.push(`hsl(${h.toFixed(1)},${sat}%,${Math.max(30, Math.min(88, l)).toFixed(0)}%)`);
+    const sat = reg === 'Antarctic' ? 26 : 68 + ((i * 5) % 3) * 8;
+    const l = reg === 'Antarctic' ? 92 : 43 + (i / (SHADES - 1)) * 31 + (i % 2 ? 2.5 : -2.5);
+    palette.push(`hsl(${h.toFixed(1)},${sat}%,${Math.max(30, Math.min(94, l)).toFixed(0)}%)`);
     paletteHue.push(h);
   }
 }
 
 /* Nước không có "region" (đảo nhỏ vô danh) dùng nhóm riêng để vẫn tô màu được. */
 for (let i = 0; i < SHADES; i++) {
-  const h = (200 + ((i * 3) % SHADES) * 2 + 360) % 360;
+  const h = (32 + ((i * 3) % SHADES) * 2 + 360) % 360;
   palette.push(`hsl(${h.toFixed(1)},10%,${(60 + i * 2).toFixed(0)}%)`);
   paletteHue.push(h);
 }
@@ -77,7 +77,7 @@ export function assignColors(topo, geo, regionOf) {
     for (let k = 0; k < SHADES; k++) {
       const c = base + k;
       if (taken.includes(c)) continue;
-      const minHue = taken.length ? Math.min(...taken.map(n => hueDist(paletteHue[c], paletteHue[n]))) : 180;
+      const minHue = taken.length ? Math.min(...taken.map(n => hueDist(paletteHue[c], paletteHue[n]) + Math.abs(c % SHADES - n % SHADES) * 5)) : 180;
       // jitter tất định để bản đồ không đổi màu giữa các lần nạp
       const jitter = ((hash(it.id + '_' + c) % 1000) / 1000) * 2.5;
       const score = minHue * 1.35 - (used[c] - minUse) * 13 + jitter;

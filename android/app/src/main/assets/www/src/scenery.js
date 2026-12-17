@@ -1,312 +1,341 @@
-/* ============================================================================
-   scenery.js — cảnh vật 3D của earth-cartoon.glb.
+import * as T from '../vendor/three.module.js';
+import { featureContains, llv, localFrame } from './geo.js';
+import { db, flagSrc } from './data.js';
+import { habitats, createWildlife } from './wildlife.js';
 
-   Cách làm: giữ NGUYÊN vị trí, hướng và tỉ lệ của từng asset trong file gốc,
-   chỉ bỏ lớp trái đất cartoon (A: "Oceano" + "tierra"). Nhờ vậy mật độ và bố
-   cục giống hệt bản trên Sketchfab. File gốc có sẵn 2 clip animation (thuyền,
-   máy bay, mây, cá voi), ta phát lại bằng AnimationMixer.
+const peaks = [
+  ['NPL', 28.45, 84.05],
+  ['CHN', 30, 88],
+  ['PAK', 35.6, 74.5],
+  ['USA', 39, -106],
+  ['CAN', 52, -117],
+  ['PER', -10, -76.7],
+  ['CHL', -31, -70.5],
+  ['ARG', -37, -70],
+  ['CHE', 46.55, 8],
+  ['ITA', 46.4, 11.6],
+  ['ETH', 11, 39],
+  ['MAR', 31.4, -7.9],
+  ['MNG', 47, 94],
+  ['RUS', 51, 87],
+  ['NZL', -43.5, 170.3],
+  ['TZA', -3.07, 37.35],
+];
+const RAD = Math.PI / 180;
+const greens = [0x279752, 0x56b943, 0x11854c, 0x68b63f];
 
-   Mesh "arbol" là MỘT mesh gộp nhiều cây rải khắp quả cầu, có cây nằm ngoài
-   biển. Ta tách mesh này thành các thành phần liên thông (connected components)
-   và chỉ giữ những thành phần có tâm nằm trên đất thật (isLand). Nhờ vậy cây
-   chỉ xuất hiện trên đất liền.
-   ========================================================================== */
-import * as THREE from '../vendor/three.module.js';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { llv, featureContains } from './geo.js';
-import { db } from './data.js';
-
-const GLB_URL = './src/earth-cartoon.glb';
-
-/* Tên node thuộc lớp A (trái đất cartoon) — bỏ đi. */
-const EARTH_NODES = ['Oceano', 'tierra'];
-
-/* Cây và nhà phải nằm trên đất thật, không nằm ngoài biển. */
-const LAND_RE = /^edificio/i;
-
-const DEG = Math.PI / 180;
-const isLand = (lon, lat) => db.features.some(f => featureContains(f, lon, lat));
-
-/** Tìm điểm đất gần nhất quanh một toạ độ (nếu điểm gốc rơi ra biển). */
-function nearestLand(lat, lon) {
-  for (let d = 1; d <= 7; d += .7) {
-    for (let k = 0; k < 18; k++) {
-      const a = (k / 18) * Math.PI * 2;
-      const la = lat + Math.sin(a) * d;
-      const lo = lon + Math.cos(a) * d / Math.max(.3, Math.cos(lat * DEG));
-      if (Math.abs(la) > 84) continue;
-      if (isLand(lo, la)) return { lat: la, lon: lo };
-    }
-  }
-  return null;
-}
-
-/**
- * Tách mesh thành các thành phần liên thông (connected components) theo đỉnh
- * chia sẻ, giữ lại chỉ những thành phần có tâm nằm trên đất thật.
- * Trả về số thành phần giữ lại.
- */
-function splitLandComponents(mesh) {
-  const geom = mesh.geometry;
-  if (!geom || !geom.index) return 0;
-  const pos = geom.attributes.position;
-  const idx = geom.index;
-  const nVert = pos.count;
-  const nTri = Math.floor(idx.count / 3);
-  if (nVert === 0 || nTri === 0) return 0;
-
-  mesh.updateMatrixWorld(true);
-  const M = mesh.matrixWorld;
-
-  // vị trí thế giới của từng đỉnh
-  const wpos = new Array(nVert);
-  for (let i = 0; i < nVert; i++) {
-    const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
-    v.applyMatrix4(M);
-    wpos[i] = v;
-  }
-
-  // tam giác
-  const tris = new Array(nTri);
-  const vertTris = Array.from({ length: nVert }, () => []);
-  for (let t = 0; t < nTri; t++) {
-    const a = idx.getX(t * 3);
-    const b = idx.getX(t * 3 + 1);
-    const c = idx.getX(t * 3 + 2);
-    tris[t] = [a, b, c];
-    vertTris[a].push(t);
-    vertTris[b].push(t);
-    vertTris[c].push(t);
-  }
-
-  // union-find trên tam giác (ghép nếu chia sẻ đỉnh)
-  const parent = Array.from({ length: nTri }, (_, i) => i);
-  const find = (x) => {
-    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-    return x;
-  };
-  const union = (a, b) => {
-    const ra = find(a), rb = find(b);
-    if (ra !== rb) parent[ra] = rb;
-  };
-  for (let v = 0; v < nVert; v++) {
-    const ts = vertTris[v];
-    for (let k = 1; k < ts.length; k++) union(ts[0], ts[k]);
-  }
-
-  // nhóm tam giác theo thành phần
-  const compMap = new Map();
-  for (let t = 0; t < nTri; t++) {
-    const r = find(t);
-    if (!compMap.has(r)) compMap.set(r, []);
-    compMap.get(r).push(t);
-  }
-
-  // giữ thành phần có tâm trên đất
-  const keptTris = [];
-  let keptComp = 0;
-  for (const triList of compMap.values()) {
-    const vset = new Set();
-    for (const t of triList) {
-      const [a, b, c] = tris[t];
-      vset.add(a); vset.add(b); vset.add(c);
-    }
-    let cx = 0, cy = 0, cz = 0;
-    for (const v of vset) { const w = wpos[v]; cx += w.x; cy += w.y; cz += w.z; }
-    const n = vset.size || 1;
-    cx /= n; cy /= n; cz /= n;
-    const rlen = Math.hypot(cx, cy, cz);
-    if (rlen < 1e-9) continue;
-    const lat = Math.asin(Math.max(-1, Math.min(1, cy / rlen))) / DEG;
-    const lon = Math.atan2(-cz, cx) / DEG;
-    if (isLand(lon, lat)) {
-      keptTris.push(...triList);
-      keptComp++;
-    }
-  }
-
-  if (keptTris.length === 0) {
-    mesh.visible = false;
-    return 0;
-  }
-
-  // tập đỉnh được dùng
-  const used = new Set();
-  for (const t of keptTris) {
-    const [a, b, c] = tris[t];
-    used.add(a); used.add(b); used.add(c);
-  }
-  const remap = new Map();
-  let newCount = 0;
-  for (const v of used) remap.set(v, newCount++);
-
-  // mảng index mới
-  const idxCtor = newCount > 65535 ? Uint32Array : Uint16Array;
-  const newIndex = new idxCtor(keptTris.length * 3);
-  let k = 0;
-  for (const t of keptTris) {
-    const [a, b, c] = tris[t];
-    newIndex[k++] = remap.get(a);
-    newIndex[k++] = remap.get(b);
-    newIndex[k++] = remap.get(c);
-  }
-
-  // mảng thuộc tính mới (giữ mọi attribute)
-  const attrNames = Object.keys(geom.attributes);
-  const newAttrs = {};
-  for (const name of attrNames) {
-    const a = geom.attributes[name];
-    newAttrs[name] = new (a.array.constructor)(newCount * a.itemSize);
-  }
-  for (const oldV of used) {
-    const newI = remap.get(oldV);
-    for (const name of attrNames) {
-      const a = geom.attributes[name];
-      const itemSize = a.itemSize;
-      const src = a.array;
-      const dst = newAttrs[name];
-      for (let c = 0; c < itemSize; c++) {
-        dst[newI * itemSize + c] = src[oldV * itemSize + c];
+export function forestPoints(features, count) {
+  let seed = 37814;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const avoid = [...Object.values(habitats), ...peaks].map(([, lat, lon]) => llv(lat, lon));
+  const trees = [];
+  const entries = [...features];
+  for (let i = 0; i < count * 35 && trees.length < count; i++) {
+    const lat = random() * 118 - 55,
+      lon = random() * 360 - 180;
+    // Leave ice caps, tundra and broad desert belts bare.
+    if (
+      (lat > 14 && lat < 34 && lon > -18 && lon < 60) ||
+      (lat > 34 && lat < 47 && lon > 52 && lon < 113) ||
+      (lat < -18 && lat > -32 && lon > 115 && lon < 144) ||
+      (lat < -15 && lat > -30 && lon > -77 && lon < -67)
+    )
+      continue;
+    const entry = entries.find(
+      ([iso, f]) => iso !== 'GRL' && iso !== 'ISL' && featureContains(f, lon, lat),
+    );
+    if (!entry) continue;
+    const [iso, f] = entry,
+      normal = llv(lat, lon);
+    if (
+      avoid.some((v) => v.distanceToSquared(normal) < 0.006) ||
+      trees.some((p) => normal.distanceToSquared(p.normal) < 0.0015)
+    )
+      continue;
+    const scale = 0.68 + random() * 0.45;
+    const buffer = scale * 0.83,
+      dx = buffer / Math.cos(lat * RAD);
+    let clear = true;
+    for (let k = 0; k < 8; k++) {
+      if (
+        !featureContains(
+          f,
+          lon + dx * Math.cos((k * Math.PI) / 4),
+          lat + buffer * Math.sin((k * Math.PI) / 4),
+        )
+      ) {
+        clear = false;
+        break;
       }
     }
+    if (clear)
+      trees.push({
+        iso,
+        lat,
+        lon,
+        normal,
+        scale,
+        color: greens[Math.floor(random() * 4)],
+        pine: lat > 42 || random() < 0.32,
+      });
   }
-
-  const newGeom = new THREE.BufferGeometry();
-  for (const name of attrNames) {
-    const a = geom.attributes[name];
-    newGeom.setAttribute(name, new THREE.BufferAttribute(newAttrs[name], a.itemSize));
-  }
-  newGeom.setIndex(new THREE.BufferAttribute(newIndex, 1));
-  newGeom.computeBoundingSphere();
-  newGeom.computeBoundingBox();
-
-  geom.dispose();
-  mesh.geometry = newGeom;
-  return keptComp;
+  return trees;
 }
 
-export function createScenery({ getSurfaceRadius = () => 1.0055 } = {}) {
-  const group = new THREE.Group();
-  group.name = 'scenery';
-  let mixer = null;
-  let holders = [];
-
-  async function load() {
-    const gltf = await new Promise((resolve, reject) => {
-      new GLTFLoader().load(GLB_URL, resolve, undefined, reject);
+function landDecor(host, features, lowPower) {
+  const trees = forestPoints(features, lowPower ? 220 : 380);
+  const mountains = peaks
+    .filter(([iso, lat, lon]) => features.has(iso) && featureContains(features.get(iso), lon, lat))
+    .map(([, lat, lon]) => ({ normal: llv(lat, lon), scale: 1 }));
+  const dummy = new T.Object3D(),
+    axis = new T.Vector3(0, 1, 0);
+  function batch(items, geo, color, height) {
+    const mesh = new T.InstancedMesh(
+      geo,
+      new T.MeshLambertMaterial({ color: new T.Color(color).convertSRGBToLinear() }),
+      items.length,
+    );
+    mesh.frustumCulled = false;
+    items.forEach(({ normal, scale, color: shade }, i) => {
+      dummy.position.copy(normal).multiplyScalar(1 + height * scale);
+      dummy.quaternion.setFromUnitVectors(axis, normal);
+      dummy.scale.setScalar(scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (shade && color === 0xffffff) mesh.setColorAt(i, new T.Color(shade).convertSRGBToLinear());
     });
-    const root = gltf.scene;
-
-    for (const name of EARTH_NODES) {
-      const n = root.getObjectByName(name);
-      if (n?.parent) n.parent.remove(n);
-    }
-
-    /* Mesh arbol: tách thành phần liên thông, chỉ giữ trên đất thật. */
-    for (const child of [...root.children]) {
-      if (!/^arbol/i.test(child.name || '')) continue;
-      // child có thể là Mesh hoặc Group chứa mesh
-      const meshes = child.isMesh ? [child] : [];
-      if (!child.isMesh) child.traverse(o => { if (o.isMesh) meshes.push(o); });
-      let keptTotal = 0;
-      for (const m of meshes) keptTotal += splitLandComponents(m);
-      if (keptTotal === 0) child.visible = false;
-    }
-
-    /* Dời nhà đang nằm trên biển vào bờ gần nhất, giữ hướng xoay. */
-    for (const child of [...root.children]) {
-      if (!child.visible || !LAND_RE.test(child.name || '')) continue;
-      const p = child.position;
-      const r = p.length();
-      if (!r) continue;
-      const lat = Math.asin(p.y / r) / DEG;
-      const lon = Math.atan2(-p.z, p.x) / DEG;
-      if (isLand(lon, lat)) continue;
-      const hit = nearestLand(lat, lon);
-      if (!hit) { child.visible = false; continue; }
-      const p2 = llv(hit.lat, hit.lon, r);
-      const q = new THREE.Quaternion().setFromUnitVectors(
-        p.clone().normalize(), p2.clone().normalize());
-      child.quaternion.premultiply(q);
-      child.position.copy(p2);
-    }
-
-    /* Các node được animation điều khiển: holder đặt tại gốc để không bị
-       "nhân đôi" vị trí (position holder + position animation). */
-    const rootNames = root.children.map(c => c.name).filter(Boolean);
-    const animatedNames = new Set();
-    for (const clip of (gltf.animations || [])) {
-      for (const track of clip.tracks) {
-        for (const rn of rootNames) {
-          if (track.name === rn || track.name.startsWith(rn + '.')) { animatedNames.add(rn); break; }
-        }
-      }
-    }
-
-    /* Bọc mỗi asset trong holder tại chỗ: thu nhỏ holder thì asset nhỏ đi
-       nhưng vẫn nằm nguyên trên mặt cầu (không bị quả cầu nuốt khi zoom). */
-    holders = [];
-    for (const child of [...root.children]) {
-      if (!child.position) continue;
-      const h = new THREE.Group();
-      h.name = 'hold_' + child.name;
-      if (animatedNames.has(child.name)) {
-        h.position.set(0, 0, 0);
-      } else {
-        h.position.copy(child.position);
-        // Assets are authored just above the original sphere. Keep their
-        // pivots outside the real land surface after removing the old global
-        // 0.985 shrink that pushed them below land at close zoom.
-        const minAnchorRadius = getSurfaceRadius() + 0.016;
-        if (h.position.lengthSq() > 1e-4 && h.position.length() < minAnchorRadius) {
-          h.position.setLength(minAnchorRadius);
-        }
-      }
-      child.position.set(0, 0, 0);
-      h.userData.zoomScaleSafe = !animatedNames.has(child.name) && h.position.lengthSq() > 1e-4;
-      h.add(child);
-      root.add(h);
-      holders.push(h);
-    }
-
-    group.add(root);
-    // Keep scenery in the same unit sphere as the land and ocean meshes.
-    group.scale.setScalar(1);
-
-    if (gltf.animations?.length) {
-      mixer = new THREE.AnimationMixer(root);
-      for (const clip of gltf.animations) mixer.clipAction(clip).play();
-    }
-
-    return group;
+    host.add(mesh);
   }
+  batch(trees, new T.CylinderGeometry(0.003, 0.004, 0.022, 5), 0x754529, 0.009);
+  batch(
+    trees.filter((p) => p.pine),
+    new T.ConeGeometry(0.013, 0.041, 7),
+    0xffffff,
+    0.031,
+  );
+  batch(
+    trees.filter((p) => !p.pine),
+    new T.IcosahedronGeometry(0.013, 0).scale(1, 1.24, 1),
+    0xffffff,
+    0.029,
+  );
+  batch(mountains, new T.ConeGeometry(0.023, 0.059, 6), 0x98634a, 0.028);
+  batch(mountains, new T.ConeGeometry(0.0085, 0.021, 6), 0xfffafa, 0.047);
+}
 
-  function update(dt, t, camDist = 3.2) {
-    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (mixer && !reduceMotion) mixer.update(dt);
-    // Giữ các asset động (máy bay, mây, thuyền) không lọt vào trong quả cầu:
-    // nếu vị trí thế giới của chúng quá gần tâm thì đẩy ra ngoài.
-    for (const h of holders) {
-      for (const c of h.children) {
-        if (c.position && c.position.length() > 0.01) {
-          const worldPos = h.position.clone().add(c.position);
-          const r = worldPos.length();
-          const surface = getSurfaceRadius() + 0.016;
-          if (r > 0 && r < surface) {
-            const target = worldPos.clone().setLength(surface);
-            c.position.copy(target.sub(h.position));
-          }
-        }
+// The entire route, including the turn at each end, stays over water.
+function marineTraffic(host) {
+  const ocean = new T.Group();
+  host.add(ocean);
+  const material = new Map();
+  function mesh(parent, geo, color, x = 0, y = 0, z = 0) {
+    if (!material.has(color)) material.set(color, new T.MeshLambertMaterial({ color }));
+    const m = new T.Mesh(geo, material.get(color));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+  const lanes = [
+    [21, -48, 10],
+    [-16, -128, 15],
+    [-28, 76, 10],
+    [33, 164, 8],
+    [-37, -24, 10],
+    [7, 69, 3],
+  ];
+  const boats = [];
+  lanes.forEach(([lat, lon, span], i) => {
+    const route = (t) => [lat + Math.sin(t) * 2, lon + span * Math.cos(t)];
+    for (let j = 0; j < 180; j++) {
+      const [a, b] = route((j * Math.PI) / 90);
+      if (db.features.some((f) => featureContains(f, b, a))) return;
+    }
+    const pivot = new T.Group(),
+      model = new T.Group();
+    ocean.add(pivot);
+    pivot.add(model);
+    const fish = i % 2 === 0;
+    let tail;
+    if (fish) {
+      mesh(model, new T.SphereGeometry(1, 10, 7), 0x278ce2).scale.set(0.037, 0.017, 0.016);
+      tail = new T.Group();
+      tail.position.x = -0.026;
+      model.add(tail);
+      for (const s of [-1, 1]) {
+        mesh(tail, new T.SphereGeometry(1, 7, 5), 0x256ce8, -0.013, s * 0.008).scale.set(
+          0.017,
+          0.006,
+          0.005,
+        );
+        tail.children[tail.children.length - 1].rotation.z = -s * 0.63;
+        mesh(model, new T.SphereGeometry(0.003, 6, 4), 0xffffff, 0.021, 0.009 * s, 0.011);
+        mesh(model, new T.SphereGeometry(0.0017, 6, 4), 0x142543, 0.022, 0.009 * s, 0.013);
+      }
+      mesh(model, new T.ConeGeometry(0.008, 0.018, 4), 0x194fae, -0.008, 0, 0.016).rotation.x =
+        Math.PI / 2;
+    } else {
+      mesh(model, new T.SphereGeometry(1, 8, 5), 0xd76d25).scale.set(0.036, 0.012, 0.009);
+      mesh(model, new T.BoxGeometry(0.042, 0.017, 0.01), 0xfff3db, 0, 0, 0.007);
+      mesh(model, new T.BoxGeometry(0.014, 0.012, 0.01), 0x244963, -0.009, 0, 0.016);
+    }
+    boats.push((t) => {
+      const u = t * 0.18 + i * 2,
+        [a, b] = route(u);
+      pivot.position.copy(llv(a, b, 1.001));
+      pivot.quaternion.copy(localFrame(a, b));
+      model.rotation.z = Math.atan2(2 * Math.cos(u), -span * Math.sin(u) * Math.cos(a * RAD));
+      model.rotation.x = 0.12 * Math.sin(t * 3);
+      if (tail) tail.rotation.z = 0.65 * Math.sin(t * 6);
+    });
+  });
+  // A single dynamic batch for the migrating flocks.
+  const verts = new T.BufferAttribute(new Float32Array(3 * 4 * 6 * 3), 3);
+  const geo = new T.BufferGeometry().setAttribute('position', verts);
+  const flock = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x26394a, side: T.DoubleSide }));
+  flock.frustumCulled = false;
+  host.add(flock);
+  // Low cloud banks over open water glide together in one draw.
+  const banks = [
+    [12, 143],
+    [-28, 89],
+    [47, -34],
+    [-12, -106],
+    [27, -145],
+    [-37, -15],
+  ];
+  const clouds = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 1),
+    new T.MeshLambertMaterial({ color: 0xe7f6ff, transparent: true, opacity: 0.82, depthWrite: false }),
+    banks.length * 3,
+  );
+  clouds.frustumCulled = false;
+  host.add(clouds);
+  const puff = new T.Object3D();
+  const vertex = new T.Vector3();
+  return (t) => {
+    for (const move of boats) move(t);
+    banks.forEach(([lat, lon], i) => {
+      const drift = lon + Math.sin(t * 0.18 + i) * 4;
+      puff.quaternion.copy(localFrame(lat, drift));
+      for (let k = -1; k <= 1; k++) {
+        puff.position.copy(llv(lat + (k ? 0 : 0.68), drift + k * 1.65, 1.064));
+        puff.scale.set(0.027, k ? 0.015 : 0.023, 0.018);
+        puff.updateMatrix();
+        clouds.setMatrixAt(3 * i + k + 1, puff.matrix);
+      }
+    });
+    clouds.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 12; i++) {
+      const k = i % 4,
+        lat = 40 - 33 * Math.floor(i / 4) + k * 1.2,
+        lon = Math.floor(i / 4) * 120 + t * 3 + Math.abs(k - 1.5) * 1.5;
+      const frame = localFrame(lat, lon),
+        center = llv(lat, lon, 1.084);
+      for (let j = 0; j < 6; j++) {
+        const p = vertex
+          .set(
+            j % 3 === 0 ? 0.007 : -0.006,
+            j % 3 === 1 ? (j < 3 ? 0.019 : -0.019) : 0,
+            j % 3 === 1 ? 0.012 * Math.sin(t * 7 + i) : 0,
+          )
+          .applyQuaternion(frame)
+          .add(center);
+        verts.setXYZ(6 * i + j, p.x, p.y, p.z);
       }
     }
-    // Scenery shares the geographic frame with the land. An independent wobble
-    // visibly drifted trees/buildings away from their countries while zooming.
-    group.rotation.set(0, 0, 0);
-    // Shrink only anchored static props around their own pivot. Scaling a root
-    // animated around the globe origin pulled it inward through the surface.
-    const k = Math.min(1, Math.max(.72, camDist / 3.2));
-    for (const h of holders) h.scale.setScalar(h.userData.zoomScaleSafe ? k : 1);
-  }
+    verts.needsUpdate = true;
+  };
+}
 
+// A flag is loaded on demand for places without a dedicated model.
+function createFlag(host) {
+  const pivot = new T.Group(),
+    staff = new T.Group();
+  host.add(pivot);
+  pivot.add(staff);
+  staff.rotation.x = 0.95;
+  staff.add(
+    new T.Mesh(
+      new T.CylinderGeometry(0.0015, 0.0015, 0.053, 6).translate(0, 0.026, 0),
+      new T.MeshBasicMaterial({ color: 0x674929 }),
+    ),
+  );
+  const cloth = new T.PlaneGeometry(0.047, 0.03, 12, 3).translate(0.024, 0.015, 0);
+  const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true });
+  const fabric = new T.Mesh(cloth, mat);
+  // Raise only the fabric above nearby treetops, keeping its foot on the pin.
+  fabric.rotation.x = -0.95;
+  fabric.position.set(0, 0.051, 0);
+  staff.add(fabric);
+  let active = null;
+  pivot.visible = false;
+  return (m, anchor, r, t) => {
+    if (active !== m) {
+      active = m;
+      pivot.visible = false;
+      mat.map?.dispose();
+      mat.map = null;
+      if (!m || !anchor) return;
+      pivot.position.copy(llv(anchor.lat, anchor.lon));
+      pivot.quaternion.copy(localFrame(anchor.lat, anchor.lon));
+      // Some WebViews cannot upload an SVG with only a viewBox directly
+      // to WebGL. Rasterize the local file at a known size first.
+      const image = new Image(192, 128);
+      image.onload = () => {
+        if (active !== m) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = 192;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        mat.map = new T.CanvasTexture(canvas);
+        mat.map.encoding = T.sRGBEncoding;
+        mat.needsUpdate = true;
+        pivot.visible = true;
+      };
+      image.src = flagSrc(m.cca2);
+    }
+    if (!pivot.visible) return;
+    pivot.position.setLength(r);
+    const p = cloth.attributes.position;
+    for (let i = 0; i < p.count; i++)
+      p.setZ(
+        i,
+        0.006 * cloth.attributes.uv.getX(i) * Math.sin(t * 5 - p.getX(i) * 155 + p.getY(i) * 24),
+      );
+    p.needsUpdate = true;
+  };
+}
+
+export function createScenery({ getSurfaceRadius, lowPower }) {
+  const group = new T.Group(),
+    land = new T.Group();
+  group.add(land);
+  group.name = 'scenery';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let animate, traffic, flag, lastRadius, lastSelection;
+  async function load() {
+    const features = new Map();
+    for (const f of db.features) {
+      const m = db.metaByNum.get(String(f.id).padStart(3, '0'));
+      if (m) features.set(m.cca3, f);
+    }
+    landDecor(land, features, lowPower);
+    animate = createWildlife(group, features, lowPower);
+    traffic = marineTraffic(group);
+    flag = createFlag(group);
+  }
+  function update(t, selected, anchor) {
+    if (!animate) return;
+    const r = getSurfaceRadius();
+    if (reduced.matches && lastRadius === r && lastSelection === selected) return;
+    if (reduced.matches) t = 0;
+    lastRadius = r;
+    lastSelection = selected;
+    land.scale.setScalar(r);
+    animate(t, r, selected);
+    traffic(t);
+    flag(selected && !habitats[selected] ? db.metaBy3.get(selected) : null, anchor, r, t);
+  }
   return { group, load, update };
 }

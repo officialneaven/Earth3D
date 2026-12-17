@@ -11,12 +11,42 @@ export function llv(lat, lon, r = 1) {
   return new THREE.Vector3(r * Math.cos(p) * Math.cos(l), r * Math.sin(p), -r * Math.cos(p) * Math.sin(l));
 }
 
-/** Cùng llv nhưng trả về mảng [x,y,z] để đẩy thẳng vào BufferGeometry (tránh cấp phát). */
-function llvArr(lat, lon, r, out) {
-  const p = lat * Math.PI / 180, l = lon * Math.PI / 180;
-  const c = r * Math.cos(p);
-  out[0] = c * Math.cos(l); out[1] = r * Math.sin(p); out[2] = -c * Math.sin(l);
-  return out;
+// Simplify shared TopoJSON arcs before triangulation. Both neighbors keep
+// exactly the same border. Closed islands and short arcs need special care.
+export function simplifyTopology(topo, tolerance) {
+  const [sx,sy]=topo.transform.scale;
+  const arcs=topo.arcs.map(arc=>{
+    if(arc.length<8)return arc;
+    let x=0,y=0;
+    const points=arc.map(([dx,dy])=>[x+=dx,y+=dy]);
+    const last=points.length-1;
+    const keep=new Uint8Array(points.length);
+    keep[0]=keep[last]=1;
+    const pending=[0,last];
+    while(pending.length){
+      const end=pending.pop(),start=pending.pop();
+      const [a,b]=points[start];
+      const dx=(points[end][0]-a)*sx,dy=(points[end][1]-b)*sy;
+      const length=dx*dx+dy*dy;
+      let far=0, max=tolerance*tolerance;
+      for(let i=start+1;i<end;i++){
+        const u=(points[i][0]-a)*sx,v=(points[i][1]-b)*sy;
+        const t=length ? Math.min(1,Math.max(0,(u*dx+v*dy)/length)) : 0;
+        const distance=(u-t*dx)**2+(v-t*dy)**2;
+        if(distance>max){max=distance;far=i;}
+      }
+      if(far){keep[far]=1;pending.push(start,far,far,end);}
+    }
+    const simplified=[];
+    x=0;y=0;
+    for(let i=0;i<points.length;i++){
+      if(!keep[i])continue;
+      simplified.push([points[i][0]-x,points[i][1]-y]);
+      [x,y]=points[i];
+    }
+    return simplified.length<5 ? arc : simplified;
+  });
+  return {...topo,arcs};
 }
 
 /** Tách Polygon / MultiPolygon thành mảng các vòng toạ độ. */
@@ -47,6 +77,11 @@ export function normRing(ring, ref = null) {
     }
     out[i] = [lon + off, a[i][1]];
   }
+  const span = out[out.length - 1][0] - out[0][0];
+  if (Math.abs(span) > 350 && out.every(p => p[1] < -60)) {
+    const end = out[0][0] + Math.sign(span) * 360;
+    out.push([end, out[0][1]], [end, -90], [out[0][0], -90]);
+  }
   if (ref != null) {
     let mean = 0;
     for (const p of out) mean += p[0];
@@ -57,46 +92,26 @@ export function normRing(ring, ref = null) {
   return out;
 }
 
-/* ---------------------------------------------------------------------------
-   BBOX PREFILTER (sửa lỗi hiệu năng lớn nhất)
-   Bản gốc quét toàn bộ 241 feature cho mỗi lần chạm và cấp phát ~100k mảng con
-   qua normRing(). Ở đây ta tính bbox 1 lần khi nạp (rẻ ~6ms) rồi loại sớm
-   bằng 4 phép so sánh -> giảm 7–100× thời gian hit-test.
-   ------------------------------------------------------------------------- */
-const bboxCache = new Map();
-
-/** Bounding box [minLon, minLat, maxLon, maxLat] của feature, cache lại. */
-export function bboxOf(f) {
-  let b = bboxCache.get(f.id);
-  if (b) return b;
-  let minX = 180, minY = 90, maxX = -180, maxY = -90;
-  for (const poly of polygonParts(f)) {
-    for (const ring of poly) {
-      if (!ring?.length) continue;
-      // Tính trên vòng đã chuẩn hoá một lần duy nhất cho mục đích bbox.
-      for (const [x, y] of normRing(ring)) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+// One geographic index for picking, scenery, and verification. Each island
+// has its own longitude branch, including islands across the date line.
+const regions = new WeakMap();
+function indexed(f) {
+  if (!regions.has(f)) {
+    regions.set(f, polygonParts(f).filter(p => p[0]?.length).map(poly => {
+      const outer = normRing(poly[0]);
+      let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+      for (const [x, y] of outer) {
+        west = Math.min(x, west); east = Math.max(x, east);
+        south = Math.min(y, south); north = Math.max(y, north);
       }
-    }
+      const center = (west + east) / 2;
+      return { west, east, south, north, center, outer,
+        holes: poly.slice(1).map(h => normRing(h, center)) };
+    }));
   }
-  if (minX > maxX) { minX = maxX = minY = maxY = 0; }
-  b = { minX, minY, maxX, maxY };
-  bboxCache.set(f.id, b);
-  return b;
+  return regions.get(f);
 }
 
-/** Chuẩn hoá lon về cùng nhánh 360° với bbox để so sánh được. */
-function nearLon(lon, ref) {
-  let v = lon;
-  while (v - ref > 180) v -= 360;
-  while (v - ref < -180) v += 360;
-  return v;
-}
-
-/** point-in-ring chạy trên ring đã chuẩn hoá (tránh cấp phát lặp lại). */
 function pointInNormRing(norm, lon, lat) {
   let inside = false;
   for (let i = 0, j = norm.length - 1; i < norm.length; j = i++) {
@@ -108,20 +123,20 @@ function pointInNormRing(norm, lon, lat) {
   return inside;
 }
 
-/** Feature có chứa điểm (lon,lat) không? Có bbox prefilter. */
 export function featureContains(f, lon, lat) {
-  const b = bboxOf(f);
-  if (lat < b.minY || lat > b.maxY) return false;
-  const x = nearLon(lon, (b.minX + b.maxX) / 2);
-  if (x < b.minX || x > b.maxX) return false;
-  for (const poly of polygonParts(f)) {
-    if (!poly?.length) continue;
-    if (!pointInNormRing(normRing(poly[0]), x, lat)) continue;
-    let inHole = false;
-    for (let h = 1; h < poly.length; h++) {
-      if (pointInNormRing(normRing(poly[h]), x, lat)) { inHole = true; break; }
-    }
-    if (!inHole) return true;
+  for (const p of indexed(f)) {
+    if (lat < p.south || lat > p.north) continue;
+    const x = lon + 360 * Math.round((p.center - lon) / 360);
+    if (x < p.west || x > p.east || !pointInNormRing(p.outer, x, lat)) continue;
+    if (!p.holes.some(h => pointInNormRing(h, x, lat))) return true;
   }
   return false;
+}
+
+// Local +X east, +Y north, +Z away from the surface.
+export function localFrame(lat, lon) {
+  const up = llv(lat, lon);
+  const east = llv(0, lon + 90);
+  const north = new THREE.Vector3().crossVectors(up, east);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, north, up));
 }

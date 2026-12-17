@@ -8,10 +8,13 @@
    ========================================================================== */
 import { viCountryName, db, flagHtml } from './data.js';
 
+import { habitats } from './wildlife.js';
+
 export function createLabels({ host, globe }) {
   const nodes = new Map();      // iso3 -> element
   const widthCache = new Map(); // iso3 -> width
-  const lastPos = new Map();   // iso3 -> "x|y" để so sánh nhanh
+  const ordered = [...db.metaBy3.values()].filter(m=>m.latlng?.length).sort((a,b)=>b.area-a.area);
+  const visible = new Set();
 
   const equatorTag = document.createElement('div');
   equatorTag.className = 'geoTag';
@@ -48,7 +51,8 @@ export function createLabels({ host, globe }) {
   }
 
   function hideAll() {
-    for (const d of nodes.values()) d.style.display = 'none';
+    for(const el of visible) el.style.display='none';
+    visible.clear();
   }
 
   /**
@@ -68,10 +72,11 @@ export function createLabels({ host, globe }) {
 
     // Thẻ "0° xích đạo" cũng phải nằm trong vùng an toàn, nếu không sẽ
     // tràn ra ngoài mép phải trên màn hẹp (đã thấy trên iPhone 13).
-    if (globe.state.geo && equatorTag.style.display !== 'none') {
+    if (globe.state.geo && !globe.iso) {
       const p = globe.project(0, -18, globe.labelRadius(false) + 0.002);
       if (p) {
-        const r = equatorTag.getBoundingClientRect();
+        equatorTag.style.display="flex";
+        const r = {width:96,height:24};
         const w = r.width || 60, h = r.height || 20;
         const cx = Math.min(Math.max(p.x, safe.side + w / 2), innerWidth - safe.side - w / 2);
         const cy = Math.min(Math.max(p.y, safe.top + h / 2), innerHeight - safe.bottom - h / 2);
@@ -88,6 +93,15 @@ export function createLabels({ host, globe }) {
       : (dist > 2.9 ? 12 : dist > 2.35 ? 18 : 26);
 
     const occupied = [];
+    if(globe.state.scenery && globe.iso && !habitats[globe.iso])return;
+    if(globe.state.scenery) {
+      for(const [,lat,lon] of Object.values(habitats)){
+        const p=globe.project(lat,lon,1.023);
+        if(!p)continue;
+        const extent=Math.min(96,innerHeight*.075/(dist-1));
+        occupied.push({x1:p.x-extent*.67,x2:p.x+extent*.67,y1:p.y-extent,y2:p.y+extent*.25});
+      }
+    }
     const fits = (x1, y1, x2, y2, pad) => {
       if (x1 < safe.side || x2 > innerWidth - safe.side) return false;
       if (y1 < safe.top || y2 > innerHeight - safe.bottom) return false;
@@ -105,15 +119,15 @@ export function createLabels({ host, globe }) {
       if (!p) return false;
       const d = nodeFor(m.cca3);
       const w = widthOf(d, m);
-      const h = d.offsetHeight || 34;
-      const cy = p.y - (sel ? 54 : 0);
+      const h = 28;
+      const cy = p.y - (sel ? 62 : 0);
       const x1 = p.x - w / 2, x2 = p.x + w / 2;
       const y1 = cy - h / 2, y2 = cy + h / 2;
       const pad = sel ? 8 : 5;
       if (!fits(x1, y1, x2, y2, pad)) { d.style.display = 'none'; return false; }
       claim(x1, y1, x2, y2);
       d.style.display = 'flex';
-      d.style.setProperty('--lead', (sel ? 36 : 0) + 'px');
+
       d.classList.toggle('sel', !!sel);
       place(d, p.x, cy);
       return true;
@@ -121,47 +135,30 @@ export function createLabels({ host, globe }) {
 
     const selIso = globe.iso;
     if (selIso && db.metaBy3.has(selIso)) {
-      // Nhãn của nước đang chọn luôn được ưu tiên tuyệt đối, kể cả khi chồng.
-      const d = nodeFor(selIso);
-      const m = db.metaBy3.get(selIso);
-      const a = anchorOf(m);
-      if (a) {
-        const p = globe.project(a.lat, a.lon, globe.labelRadius(true));
-        if (p) {
-          widthOf(d, m);
-          d.style.display = 'flex';
-          d.classList.add('sel');
-          d.style.setProperty('--lead', '36px');
-          place(d, p.x, p.y - 54);
-        }
-      }
+      show(db.metaBy3.get(selIso),true);
       return;
     }
 
-    const arr = [...db.metaBy3.values()]
-      .filter(m => m.latlng?.length && (m.area >= minArea
-        || ((m.borders || []).length === 0 && m.area > 1500)))
-      .sort((a, b) => b.area - a.area);
-
     let shown = 0;
-    for (const m of arr) {
-      if (shown >= baseCap) break;
+    for (const m of ordered) {
+      if(m.area < minArea)continue;
+      if (shown >= Math.min(baseCap,innerHeight<500?4:dist>3?7:12)) break;
       if (show(m, false)) shown++;
     }
   }
 
   /** Chỉ ghi style khi vị trí thực sự đổi — tránh reflow vô ích. */
   function place(el, x, y) {
+    visible.add(el);
     const key = (x | 0) + '|' + (y | 0);
     if (el._pk === key) return;
     el._pk = key;
-    el.style.left = x + 'px';
-    el.style.top = y + 'px';
+    el.style.transform = 'translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate(-50%,-50%)';
   }
 
   function clear() {
     hideAll();
-    lastPos.clear();
+    equatorTag.style.display="none";
   }
 
   return { update, clear };

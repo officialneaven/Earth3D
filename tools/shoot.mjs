@@ -69,7 +69,7 @@ const diag = await page.evaluate(() => {
     labelsVisible: [...document.querySelectorAll('#labels .lbl')]
       .filter(d => d.style.display !== 'none').length,
     legend: document.getElementById('lgList')?.children.length ?? 0,
-    dockBtns: document.querySelectorAll('#dock .dbtn').length,
+    dockBtns: document.querySelectorAll('#dock .kidBtn').length,
     overflowX: document.documentElement.scrollWidth > innerWidth,
   };
 });
@@ -101,6 +101,8 @@ try {
   await shot('03-country-toggle');
 
   await page.click('#btnQuiz');
+  await page.waitForSelector('.gameMode[data-game="flag"]',{visible:true});
+  await page.click('.gameMode[data-game="flag"]');
   await sleep(600);
   await shot('04-quiz');
   steps.quizOpen = await page.$eval('#quiz', e => e.classList.contains('show'));

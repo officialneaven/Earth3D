@@ -1,5 +1,6 @@
 /* Kiểm tra riêng chế độ hỏi đáp: bấm nút rồi báo cáo vị trí/kích thước
    và chụp ảnh. Chạy: node tools/quizcheck.mjs                                */
+import { mkdirSync } from 'node:fs';
 import { launchBrowser } from './browser.mjs';
 
 const URL = process.env.URL || 'http://localhost:8899/index.html';
@@ -19,6 +20,8 @@ await page.waitForFunction(() => document.getElementById('loading')?.hidden, { t
 await new Promise(r => setTimeout(r, 1200));
 
 await page.click('#btnQuiz');
+await page.waitForSelector('.gameMode[data-game="flag"]',{visible:true});
+await page.click('.gameMode[data-game="flag"]');
 await new Promise(r => setTimeout(r, 1200));
 
 const info = await page.evaluate(() => {
@@ -61,5 +64,6 @@ const after = await page.evaluate(() => ({
 }));
 console.log('AFTER ANSWER', JSON.stringify(after, null, 2));
 
+mkdirSync('.shots', { recursive: true });
 await page.screenshot({ path: '.shots/quiz.png' });
 await browser.close();

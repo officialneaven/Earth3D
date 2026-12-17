@@ -1,416 +1,341 @@
-/* ============================================================================
-   scenery.js — cảnh vật 3D của earth-cartoon.glb.
+import * as T from '../vendor/three.module.js';
+import { featureContains, llv, localFrame } from './geo.js';
+import { db, flagSrc } from './data.js';
+import { habitats, createWildlife } from './wildlife.js';
 
-   Cách làm: giữ NGUYÊN vị trí, hướng và tỉ lệ của từng asset trong file gốc,
-   chỉ bỏ lớp trái đất cartoon (A: "Oceano" + "tierra"). Nhờ vậy mật độ và bố
-   cục giống hệt bản trên Sketchfab. Hai clip animation gốc điều khiển máy bay,
-   mây và sinh vật biển; tàu và đàn chim được dựng riêng, có chuyển động thật.
+const peaks = [
+  ['NPL', 28.45, 84.05],
+  ['CHN', 30, 88],
+  ['PAK', 35.6, 74.5],
+  ['USA', 39, -106],
+  ['CAN', 52, -117],
+  ['PER', -10, -76.7],
+  ['CHL', -31, -70.5],
+  ['ARG', -37, -70],
+  ['CHE', 46.55, 8],
+  ['ITA', 46.4, 11.6],
+  ['ETH', 11, 39],
+  ['MAR', 31.4, -7.9],
+  ['MNG', 47, 94],
+  ['RUS', 51, 87],
+  ['NZL', -43.5, 170.3],
+  ['TZA', -3.07, 37.35],
+];
+const RAD = Math.PI / 180;
+const greens = [0x279752, 0x56b943, 0x11854c, 0x68b63f];
 
-   Một số props cũ trong GLB bị đặt lơ lửng ngoài mặt cầu. Ta ẩn cụm cây/khối
-   trang trí cũ và dựng rừng + núi bằng InstancedMesh từ các điểm đã xác nhận
-   nằm trên polygon đất liền, nên không có cây/mountain nào được rải ra biển.
-   ========================================================================== */
-import * as THREE from '../vendor/three.module.js';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { llv, polygonParts, normRing } from './geo.js';
-import { db } from './data.js';
-
-const GLB_URL = new URL('./earth-cartoon.glb', import.meta.url).href;
-
-/* Tên node thuộc lớp A (trái đất cartoon) — bỏ đi. */
-const EARTH_NODES = ['Oceano', 'tierra'];
-
-/* Công trình từ model nguồn phải nằm trên polygon đất thật. */
-const LAND_RE = /^edificio/i;
-
-const DEG = Math.PI / 180;
-const SCENERY_RADIAL_SCALE = 1.006;
-const BIRD_RADIUS = 1.078 / SCENERY_RADIAL_SCALE;
-const SHIP_RADIUS = 1.002 / SCENERY_RADIAL_SCALE;
-const BIRDS_PER_FLOCK = 4;
-const SHIP_ROUTE_CHECK_STEPS = 128;
-// Fixed flight corridors are configuration data, not mesh coordinates: each
-// ship lane is preflight-checked against land polygons before it is enabled.
-const BIRD_FLOCKS = Object.freeze([
-  { lat: 33, lon: -165, speed: 5.4, phase: .2 },
-  { lat: 12, lon: -35, speed: 4.6, phase: 1.1 },
-  { lat: -16, lon: 72, speed: 5.8, phase: 2.0 },
-  { lat: 48, lon: 125, speed: 4.2, phase: 2.8 },
-]);
-const SHIPPING_LANES = Object.freeze([
-  { lat: 30, from: -68, to: -24, speed: .78 },
-  { lat: 10, from: 150, to: 205, speed: .66 },
-  { lat: -30, from: -58, to: 2, speed: .72 },
-  { lat: -25, from: 53, to: 91, speed: .62 },
-]);
-let landPolygons = null;
-function buildLandIndex() {
-  if (landPolygons) return landPolygons;
-  landPolygons = [];
-  for (const feature of db.features) {
-    for (const polygon of polygonParts(feature)) {
-      if (!polygon?.length) continue;
-      const rings = polygon.map(ring => normRing(ring));
-      const outer = rings[0];
-      if (!outer?.length) continue;
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, meanX = 0;
-      for (const [x, y] of outer) {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y); maxY = Math.max(maxY, y); meanX += x;
+export function forestPoints(features, count) {
+  let seed = 37814;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const avoid = [...Object.values(habitats), ...peaks].map(([, lat, lon]) => llv(lat, lon));
+  const trees = [];
+  const entries = [...features];
+  for (let i = 0; i < count * 35 && trees.length < count; i++) {
+    const lat = random() * 118 - 55,
+      lon = random() * 360 - 180;
+    // Leave ice caps, tundra and broad desert belts bare.
+    if (
+      (lat > 14 && lat < 34 && lon > -18 && lon < 60) ||
+      (lat > 34 && lat < 47 && lon > 52 && lon < 113) ||
+      (lat < -18 && lat > -32 && lon > 115 && lon < 144) ||
+      (lat < -15 && lat > -30 && lon > -77 && lon < -67)
+    )
+      continue;
+    const entry = entries.find(
+      ([iso, f]) => iso !== 'GRL' && iso !== 'ISL' && featureContains(f, lon, lat),
+    );
+    if (!entry) continue;
+    const [iso, f] = entry,
+      normal = llv(lat, lon);
+    if (
+      avoid.some((v) => v.distanceToSquared(normal) < 0.006) ||
+      trees.some((p) => normal.distanceToSquared(p.normal) < 0.0015)
+    )
+      continue;
+    const scale = 0.68 + random() * 0.45;
+    const buffer = scale * 0.83,
+      dx = buffer / Math.cos(lat * RAD);
+    let clear = true;
+    for (let k = 0; k < 8; k++) {
+      if (
+        !featureContains(
+          f,
+          lon + dx * Math.cos((k * Math.PI) / 4),
+          lat + buffer * Math.sin((k * Math.PI) / 4),
+        )
+      ) {
+        clear = false;
+        break;
       }
-      landPolygons.push({ rings, minX, maxX, minY, maxY, meanX: meanX / outer.length });
     }
+    if (clear)
+      trees.push({
+        iso,
+        lat,
+        lon,
+        normal,
+        scale,
+        color: greens[Math.floor(random() * 4)],
+        pine: lat > 42 || random() < 0.32,
+      });
   }
-  return landPolygons;
-}
-function ringContains(ring, lon, lat) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi) inside = !inside;
-  }
-  return inside;
-}
-function isLand(lon, lat) {
-  for (const polygon of buildLandIndex()) {
-    if (lat < polygon.minY || lat > polygon.maxY) continue;
-    let x = lon;
-    while (x - polygon.meanX > 180) x -= 360;
-    while (x - polygon.meanX < -180) x += 360;
-    if (x < polygon.minX || x > polygon.maxX || !ringContains(polygon.rings[0], x, lat)) continue;
-    let inHole = false;
-    for (let i = 1; i < polygon.rings.length; i++) {
-      if (ringContains(polygon.rings[i], x, lat)) { inHole = true; break; }
-    }
-    if (!inHole) return true;
-  }
-  return false;
+  return trees;
 }
 
-/** Tìm điểm đất gần nhất quanh một toạ độ (nếu điểm gốc rơi ra biển). */
-function nearestLand(lat, lon) {
-  for (let d = 1; d <= 7; d += .7) {
-    for (let k = 0; k < 18; k++) {
-      const a = (k / 18) * Math.PI * 2;
-      const la = lat + Math.sin(a) * d;
-      const lo = lon + Math.cos(a) * d / Math.max(.3, Math.cos(lat * DEG));
-      if (Math.abs(la) > 84) continue;
-      if (isLand(lo, la)) return { lat: la, lon: lo };
-    }
+function landDecor(host, features, lowPower) {
+  const trees = forestPoints(features, lowPower ? 220 : 380);
+  const mountains = peaks
+    .filter(([iso, lat, lon]) => features.has(iso) && featureContains(features.get(iso), lon, lat))
+    .map(([, lat, lon]) => ({ normal: llv(lat, lon), scale: 1 }));
+  const dummy = new T.Object3D(),
+    axis = new T.Vector3(0, 1, 0);
+  function batch(items, geo, color, height) {
+    const mesh = new T.InstancedMesh(
+      geo,
+      new T.MeshLambertMaterial({ color: new T.Color(color).convertSRGBToLinear() }),
+      items.length,
+    );
+    mesh.frustumCulled = false;
+    items.forEach(({ normal, scale, color: shade }, i) => {
+      dummy.position.copy(normal).multiplyScalar(1 + height * scale);
+      dummy.quaternion.setFromUnitVectors(axis, normal);
+      dummy.scale.setScalar(scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (shade && color === 0xffffff) mesh.setColorAt(i, new T.Color(shade).convertSRGBToLinear());
+    });
+    host.add(mesh);
   }
-  return null;
+  batch(trees, new T.CylinderGeometry(0.003, 0.004, 0.022, 5), 0x754529, 0.009);
+  batch(
+    trees.filter((p) => p.pine),
+    new T.ConeGeometry(0.013, 0.041, 7),
+    0xffffff,
+    0.031,
+  );
+  batch(
+    trees.filter((p) => !p.pine),
+    new T.IcosahedronGeometry(0.013, 0).scale(1, 1.24, 1),
+    0xffffff,
+    0.029,
+  );
+  batch(mountains, new T.ConeGeometry(0.023, 0.059, 6), 0x98634a, 0.028);
+  batch(mountains, new T.ConeGeometry(0.0085, 0.021, 6), 0xfffafa, 0.047);
 }
 
-export function createScenery({ getSurfaceRadius = () => 1.0055, lowPower = false } = {}) {
-  const group = new THREE.Group();
+// The entire route, including the turn at each end, stays over water.
+function marineTraffic(host) {
+  const ocean = new T.Group();
+  host.add(ocean);
+  const material = new Map();
+  function mesh(parent, geo, color, x = 0, y = 0, z = 0) {
+    if (!material.has(color)) material.set(color, new T.MeshLambertMaterial({ color }));
+    const m = new T.Mesh(geo, material.get(color));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+  const lanes = [
+    [21, -48, 10],
+    [-16, -128, 15],
+    [-28, 76, 10],
+    [33, 164, 8],
+    [-37, -24, 10],
+    [7, 69, 3],
+  ];
+  const boats = [];
+  lanes.forEach(([lat, lon, span], i) => {
+    const route = (t) => [lat + Math.sin(t) * 2, lon + span * Math.cos(t)];
+    for (let j = 0; j < 180; j++) {
+      const [a, b] = route((j * Math.PI) / 90);
+      if (db.features.some((f) => featureContains(f, b, a))) return;
+    }
+    const pivot = new T.Group(),
+      model = new T.Group();
+    ocean.add(pivot);
+    pivot.add(model);
+    const fish = i % 2 === 0;
+    let tail;
+    if (fish) {
+      mesh(model, new T.SphereGeometry(1, 10, 7), 0x278ce2).scale.set(0.037, 0.017, 0.016);
+      tail = new T.Group();
+      tail.position.x = -0.026;
+      model.add(tail);
+      for (const s of [-1, 1]) {
+        mesh(tail, new T.SphereGeometry(1, 7, 5), 0x256ce8, -0.013, s * 0.008).scale.set(
+          0.017,
+          0.006,
+          0.005,
+        );
+        tail.children[tail.children.length - 1].rotation.z = -s * 0.63;
+        mesh(model, new T.SphereGeometry(0.003, 6, 4), 0xffffff, 0.021, 0.009 * s, 0.011);
+        mesh(model, new T.SphereGeometry(0.0017, 6, 4), 0x142543, 0.022, 0.009 * s, 0.013);
+      }
+      mesh(model, new T.ConeGeometry(0.008, 0.018, 4), 0x194fae, -0.008, 0, 0.016).rotation.x =
+        Math.PI / 2;
+    } else {
+      mesh(model, new T.SphereGeometry(1, 8, 5), 0xd76d25).scale.set(0.036, 0.012, 0.009);
+      mesh(model, new T.BoxGeometry(0.042, 0.017, 0.01), 0xfff3db, 0, 0, 0.007);
+      mesh(model, new T.BoxGeometry(0.014, 0.012, 0.01), 0x244963, -0.009, 0, 0.016);
+    }
+    boats.push((t) => {
+      const u = t * 0.18 + i * 2,
+        [a, b] = route(u);
+      pivot.position.copy(llv(a, b, 1.001));
+      pivot.quaternion.copy(localFrame(a, b));
+      model.rotation.z = Math.atan2(2 * Math.cos(u), -span * Math.sin(u) * Math.cos(a * RAD));
+      model.rotation.x = 0.12 * Math.sin(t * 3);
+      if (tail) tail.rotation.z = 0.65 * Math.sin(t * 6);
+    });
+  });
+  // A single dynamic batch for the migrating flocks.
+  const verts = new T.BufferAttribute(new Float32Array(3 * 4 * 6 * 3), 3);
+  const geo = new T.BufferGeometry().setAttribute('position', verts);
+  const flock = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x26394a, side: T.DoubleSide }));
+  flock.frustumCulled = false;
+  host.add(flock);
+  // Low cloud banks over open water glide together in one draw.
+  const banks = [
+    [12, 143],
+    [-28, 89],
+    [47, -34],
+    [-12, -106],
+    [27, -145],
+    [-37, -15],
+  ];
+  const clouds = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 1),
+    new T.MeshLambertMaterial({ color: 0xe7f6ff, transparent: true, opacity: 0.82, depthWrite: false }),
+    banks.length * 3,
+  );
+  clouds.frustumCulled = false;
+  host.add(clouds);
+  const puff = new T.Object3D();
+  const vertex = new T.Vector3();
+  return (t) => {
+    for (const move of boats) move(t);
+    banks.forEach(([lat, lon], i) => {
+      const drift = lon + Math.sin(t * 0.18 + i) * 4;
+      puff.quaternion.copy(localFrame(lat, drift));
+      for (let k = -1; k <= 1; k++) {
+        puff.position.copy(llv(lat + (k ? 0 : 0.68), drift + k * 1.65, 1.064));
+        puff.scale.set(0.027, k ? 0.015 : 0.023, 0.018);
+        puff.updateMatrix();
+        clouds.setMatrixAt(3 * i + k + 1, puff.matrix);
+      }
+    });
+    clouds.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 12; i++) {
+      const k = i % 4,
+        lat = 40 - 33 * Math.floor(i / 4) + k * 1.2,
+        lon = Math.floor(i / 4) * 120 + t * 3 + Math.abs(k - 1.5) * 1.5;
+      const frame = localFrame(lat, lon),
+        center = llv(lat, lon, 1.084);
+      for (let j = 0; j < 6; j++) {
+        const p = vertex
+          .set(
+            j % 3 === 0 ? 0.007 : -0.006,
+            j % 3 === 1 ? (j < 3 ? 0.019 : -0.019) : 0,
+            j % 3 === 1 ? 0.012 * Math.sin(t * 7 + i) : 0,
+          )
+          .applyQuaternion(frame)
+          .add(center);
+        verts.setXYZ(6 * i + j, p.x, p.y, p.z);
+      }
+    }
+    verts.needsUpdate = true;
+  };
+}
+
+// A flag is loaded on demand for places without a dedicated model.
+function createFlag(host) {
+  const pivot = new T.Group(),
+    staff = new T.Group();
+  host.add(pivot);
+  pivot.add(staff);
+  staff.rotation.x = 0.95;
+  staff.add(
+    new T.Mesh(
+      new T.CylinderGeometry(0.0015, 0.0015, 0.053, 6).translate(0, 0.026, 0),
+      new T.MeshBasicMaterial({ color: 0x674929 }),
+    ),
+  );
+  const cloth = new T.PlaneGeometry(0.047, 0.03, 12, 3).translate(0.024, 0.015, 0);
+  const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, transparent: true });
+  const fabric = new T.Mesh(cloth, mat);
+  // Raise only the fabric above nearby treetops, keeping its foot on the pin.
+  fabric.rotation.x = -0.95;
+  fabric.position.set(0, 0.051, 0);
+  staff.add(fabric);
+  let active = null;
+  pivot.visible = false;
+  return (m, anchor, r, t) => {
+    if (active !== m) {
+      active = m;
+      pivot.visible = false;
+      mat.map?.dispose();
+      mat.map = null;
+      if (!m || !anchor) return;
+      pivot.position.copy(llv(anchor.lat, anchor.lon));
+      pivot.quaternion.copy(localFrame(anchor.lat, anchor.lon));
+      // Some WebViews cannot upload an SVG with only a viewBox directly
+      // to WebGL. Rasterize the local file at a known size first.
+      const image = new Image(192, 128);
+      image.onload = () => {
+        if (active !== m) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = 192;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        mat.map = new T.CanvasTexture(canvas);
+        mat.map.encoding = T.sRGBEncoding;
+        mat.needsUpdate = true;
+        pivot.visible = true;
+      };
+      image.src = flagSrc(m.cca2);
+    }
+    if (!pivot.visible) return;
+    pivot.position.setLength(r);
+    const p = cloth.attributes.position;
+    for (let i = 0; i < p.count; i++)
+      p.setZ(
+        i,
+        0.006 * cloth.attributes.uv.getX(i) * Math.sin(t * 5 - p.getX(i) * 155 + p.getY(i) * 24),
+      );
+    p.needsUpdate = true;
+  };
+}
+
+export function createScenery({ getSurfaceRadius, lowPower }) {
+  const group = new T.Group(),
+    land = new T.Group();
+  group.add(land);
   group.name = 'scenery';
-  let mixer = null;
-  let holders = [];
-
-  function createLandDecor() {
-    let seed = 0x5eed3d;
-    const random = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const axisY = new THREE.Vector3(0, 1, 0);
-    const dummy = new THREE.Object3D();
-    const clearance = getSurfaceRadius() / SCENERY_RADIAL_SCALE - 0.0008;
-
-    function pointOnLand(maxLat, coastBuffer) {
-      for (let attempt = 0; attempt < 16; attempt++) {
-        const z = random() * 2 - 1;
-        const lat = Math.asin(z) / DEG;
-        if (Math.abs(lat) > maxLat) continue;
-        const lon = random() * 360 - 180;
-        if (!isLand(lon, lat)) continue;
-        if (coastBuffer > 0) {
-          const dLon = coastBuffer / Math.max(.25, Math.cos(lat * DEG));
-          if (!isLand(lon + dLon, lat) || !isLand(lon - dLon, lat)
-              || !isLand(lon, lat + coastBuffer) || !isLand(lon, lat - coastBuffer)) continue;
-        }
-        return { lat, lon };
-      }
-      return null;
-    }
-
-    function addInstances(name, geometry, material, count, opts = {}) {
-      const mesh = new THREE.InstancedMesh(geometry, material, count);
-      mesh.name = name;
-      mesh.frustumCulled = false;
-      let placed = 0;
-      for (let i = 0; i < count; i++) {
-        const point = pointOnLand(opts.maxLat ?? 68, opts.coastBuffer ?? .45);
-        if (!point) continue;
-        const normal = llv(point.lat, point.lon, 1).normalize();
-        dummy.position.copy(normal).multiplyScalar(clearance);
-        dummy.quaternion.setFromUnitVectors(axisY, normal);
-        dummy.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axisY, random() * Math.PI * 2));
-        const scale = opts.scaleMin + random() * (opts.scaleMax - opts.scaleMin);
-        dummy.scale.setScalar(scale);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(placed, dummy.matrix);
-        if (opts.colors) {
-          const color = new THREE.Color().setHSL(
-            opts.colors.h + (random() - .5) * opts.colors.hSpread,
-            opts.colors.s + (random() - .5) * opts.colors.sSpread,
-            opts.colors.l + (random() - .5) * opts.colors.lSpread,
-          );
-          mesh.setColorAt(placed, color);
-        }
-        placed++;
-      }
-      mesh.count = placed;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      // InstancedMesh in the vendored Three.js release has no own
-      // computeBoundingSphere method; frustum culling is disabled above.
-      return mesh;
-    }
-
-    const decor = new THREE.Group();
-    decor.name = 'validated-land-decoration';
-    const pineGeo = new THREE.ConeGeometry(.014, .043, 5, 1);
-    pineGeo.translate(0, .032, 0);
-    const broadGeo = new THREE.IcosahedronGeometry(.015, 0);
-    broadGeo.translate(0, .034, 0);
-    const rockGeo = new THREE.ConeGeometry(.027, .073, 6, 1);
-    rockGeo.translate(0, .0365, 0);
-    const snowGeo = new THREE.ConeGeometry(.013, .025, 6, 1);
-    snowGeo.translate(0, .063, 0);
-
-    decor.add(addInstances('pine-forest', pineGeo,
-      new THREE.MeshStandardMaterial({ color: 0x287044, roughness: .95, flatShading: true }), lowPower ? 550 : 1100,
-      { scaleMin: .72, scaleMax: 1.45, maxLat: 72, coastBuffer: .55,
-        colors: { h: .31, hSpread: .08, s: .55, sSpread: .2, l: .31, lSpread: .16 } }));
-    decor.add(addInstances('broadleaf-forest', broadGeo,
-      new THREE.MeshStandardMaterial({ color: 0x438b3e, roughness: .95, flatShading: true }), lowPower ? 350 : 700,
-      { scaleMin: .8, scaleMax: 1.55, maxLat: 66, coastBuffer: .55,
-        colors: { h: .29, hSpread: .1, s: .58, sSpread: .2, l: .39, lSpread: .17 } }));
-
-    const mountainCount = 80;
-    decor.add(addInstances('mountains', rockGeo,
-      new THREE.MeshStandardMaterial({ color: 0x9a7955, roughness: 1, flatShading: true }), lowPower ? 52 : mountainCount,
-      { scaleMin: .55, scaleMax: 1.25, maxLat: 78, coastBuffer: 1.15,
-        colors: { h: .105, hSpread: .08, s: .3, sSpread: .2, l: .43, lSpread: .2 } }));
-    decor.add(addInstances('mountain-snowcaps', snowGeo,
-      new THREE.MeshStandardMaterial({ color: 0xf3f7f5, roughness: .9, flatShading: true }), lowPower ? 18 : 32,
-      { scaleMin: .55, scaleMax: 1.05, maxLat: 78, coastBuffer: 1.15,
-        colors: { h: .1, hSpread: .04, s: .08, sSpread: .05, l: .93, lSpread: .06 } }));
-
-    return decor;
-  }
-
-  function createMovingTraffic() {
-    const group = new THREE.Group();
-    group.name = 'moving-birds-and-ships';
-    const birdMat = new THREE.MeshBasicMaterial({ color: 0x263b46, side: THREE.DoubleSide });
-    const birdBody = new THREE.SphereGeometry(.002, 6, 4);
-    const birdWing = new THREE.ConeGeometry(.0028, .034, 3);
-    const flocks = BIRD_FLOCKS;
-    const birds = [];
-    for (const flock of flocks) {
-      for (let i = 0; i < BIRDS_PER_FLOCK; i++) {
-        const bird = new THREE.Group();
-        bird.name = 'flying-bird';
-        const body = new THREE.Mesh(birdBody, birdMat);
-        bird.add(body);
-        const left = new THREE.Group(), right = new THREE.Group();
-        left.position.x = -.002;
-        right.position.x = .002;
-        const lwing = new THREE.Mesh(birdWing, birdMat);
-        lwing.rotation.z = Math.PI / 2;
-        const rwing = new THREE.Mesh(birdWing, birdMat);
-        rwing.rotation.z = -Math.PI / 2;
-        left.add(lwing);
-        right.add(rwing);
-        bird.add(left, right);
-        bird.scale.setScalar(.78);
-        group.add(bird);
-        birds.push({ mesh: bird, left, right, flock, index: i });
-      }
-    }
-
-    const shipMat = new THREE.MeshStandardMaterial({ color: 0xb74b36, roughness: .86, flatShading: true });
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0xf2d7a0, roughness: .9 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x2a6d82, roughness: .8 });
-    const hullGeo = new THREE.ConeGeometry(.012, .065, 5);
-    hullGeo.rotateX(Math.PI / 2);
-    const deckGeo = new THREE.BoxGeometry(.018, .007, .037);
-    const cabinGeo = new THREE.BoxGeometry(.012, .012, .014);
-    const shipRoutes = SHIPPING_LANES.filter(route => {
-      for (let i = 0; i <= SHIP_ROUTE_CHECK_STEPS; i++) {
-        const lon = route.from + (route.to - route.from) * i / SHIP_ROUTE_CHECK_STEPS;
-        if (isLand(lon, route.lat)) return false;
-      }
-      return true;
-    });
-    const ships = shipRoutes.map((route, i) => {
-      const ship = new THREE.Group();
-      ship.name = 'moving-ship';
-      ship.add(new THREE.Mesh(hullGeo, shipMat));
-      const deck = new THREE.Mesh(deckGeo, deckMat);
-      deck.position.set(0, .004, -.002);
-      ship.add(deck);
-      const cabin = new THREE.Mesh(cabinGeo, cabinMat);
-      cabin.position.set(0, .012, -.008);
-      ship.add(cabin);
-      ship.scale.setScalar(.8 + (i % 2) * .12);
-      group.add(ship);
-      return { mesh: ship, route, phase: i * .27 };
-    });
-
-    function orientOnGlobe(object, lat, lon, heading, radius) {
-      const normal = llv(lat, lon, 1).normalize();
-      const next = llv(lat, lon + heading * .1, 1).normalize();
-      const tangent = next.sub(normal).normalize();
-      const right = new THREE.Vector3().crossVectors(normal, tangent).normalize();
-      const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
-      object.position.copy(normal).multiplyScalar(radius);
-      object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
-    }
-
-    function update(time) {
-      for (const { mesh, left, right, flock, index } of birds) {
-        const offset = index - 1.5;
-        const lon = flock.lon + time * flock.speed + offset * 1.3;
-        const lat = flock.lat + Math.sin(time * .32 + flock.phase + index * .8) * 2.1 + offset * .42;
-        const flap = Math.sin(time * 7.5 + flock.phase + index) * .68;
-        left.rotation.z = flap;
-        right.rotation.z = -flap;
-        orientOnGlobe(mesh, lat, lon, 1, BIRD_RADIUS);
-      }
-      for (const { mesh, route, phase } of ships) {
-        const span = route.to - route.from;
-        const cycle = span * 2;
-        const progress = ((time * route.speed + phase) % cycle + cycle) % cycle;
-        const outbound = progress <= span;
-        const lon = outbound ? route.from + progress : route.to - (progress - span);
-        orientOnGlobe(mesh, route.lat + Math.sin(time * .7 + phase) * .16, lon,
-          outbound ? 1 : -1, SHIP_RADIUS);
-      }
-    }
-    update(0);
-    return { group, update };
-  }
-
-  const traffic = createMovingTraffic();
-
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let animate, traffic, flag, lastRadius, lastSelection;
   async function load() {
-    const gltf = await new Promise((resolve, reject) => {
-      new GLTFLoader().load(GLB_URL, resolve, undefined, reject);
-    });
-    const root = gltf.scene;
-
-    for (const name of EARTH_NODES) {
-      const n = root.getObjectByName(name);
-      if (n?.parent) n.parent.remove(n);
+    const features = new Map();
+    for (const f of db.features) {
+      const m = db.metaByNum.get(String(f.id).padStart(3, '0'));
+      if (m) features.set(m.cca3, f);
     }
-
-    /* Props cây trong GLB không có tọa độ địa lý tin cậy; thay bằng các cụm
-       mới bên dưới, chỉ sinh trên polygon quốc gia đã kiểm tra (kể cả đảo). */
-    for (const child of [...root.children]) {
-      if (/^(arbol|tree|mountain|montana|barco)/i.test(child.name || '')) child.visible = false;
-    }
-
-    /* Dời nhà đang nằm trên biển vào bờ gần nhất, giữ hướng xoay. */
-    for (const child of [...root.children]) {
-      if (!child.visible || !LAND_RE.test(child.name || '')) continue;
-      const p = child.position;
-      const r = p.length();
-      if (!r) continue;
-      const lat = Math.asin(p.y / r) / DEG;
-      const lon = Math.atan2(-p.z, p.x) / DEG;
-      if (isLand(lon, lat)) continue;
-      const hit = nearestLand(lat, lon);
-      if (!hit) { child.visible = false; continue; }
-      const p2 = llv(hit.lat, hit.lon, r);
-      const q = new THREE.Quaternion().setFromUnitVectors(
-        p.clone().normalize(), p2.clone().normalize());
-      child.quaternion.premultiply(q);
-      child.position.copy(p2);
-    }
-
-    /* Các node được animation điều khiển: holder đặt tại gốc để không bị
-       "nhân đôi" vị trí (position holder + position animation). */
-    const rootNames = root.children.map(c => c.name).filter(Boolean);
-    const animatedNames = new Set();
-    for (const clip of (gltf.animations || [])) {
-      for (const track of clip.tracks) {
-        for (const rn of rootNames) {
-          if (track.name === rn || track.name.startsWith(rn + '.')) { animatedNames.add(rn); break; }
-        }
-      }
-    }
-
-    /* Bọc từng node trong holder để xử lý vị trí riêng mà không làm lệch
-       animation hoặc co cả mesh bản đồ khi zoom. */
-    holders = [];
-    for (const child of [...root.children]) {
-      if (!child.position) continue;
-      const h = new THREE.Group();
-      h.name = 'hold_' + child.name;
-      if (animatedNames.has(child.name)) {
-        h.position.set(0, 0, 0);
-      } else {
-        h.position.copy(child.position);
-        // Keep only pivots that would otherwise fall inside the generated
-        // surface. The parent applies SCENERY_RADIAL_SCALE once around globe
-        // center, so convert this small clearance back to local coordinates.
-        const minAnchorRadius = getSurfaceRadius() / SCENERY_RADIAL_SCALE + 0.001;
-        if (h.position.lengthSq() > 1e-4 && h.position.length() < minAnchorRadius) {
-          h.position.setLength(minAnchorRadius);
-        }
-      }
-      child.position.set(0, 0, 0);
-      h.add(child);
-      root.add(h);
-      holders.push(h);
-    }
-
-    root.add(createLandDecor());
-    root.add(traffic.group);
-    group.add(root);
-    // The source props were authored on a radius-1 globe; generated land is
-    // radius 1.0055. A tiny radial correction seats their bases on that surface.
-    group.scale.setScalar(SCENERY_RADIAL_SCALE);
-
-    if (gltf.animations?.length) {
-      mixer = new THREE.AnimationMixer(root);
-      for (const clip of gltf.animations) mixer.clipAction(clip).play();
-    }
-
-    return group;
+    landDecor(land, features, lowPower);
+    animate = createWildlife(group, features, lowPower);
+    traffic = marineTraffic(group);
+    flag = createFlag(group);
   }
-
-  function update(dt, t) {
-    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduceMotion) {
-      if (mixer) mixer.update(dt);
-      traffic.update(t);
-    }
-    // Giữ các asset động (máy bay, mây, thuyền) không lọt vào trong quả cầu:
-    // nếu vị trí thế giới của chúng quá gần tâm thì đẩy ra ngoài.
-    for (const h of holders) {
-      for (const c of h.children) {
-        if (c.position && c.position.length() > 0.01) {
-          const worldPos = h.position.clone().add(c.position);
-          const r = worldPos.length();
-          const surface = getSurfaceRadius() / SCENERY_RADIAL_SCALE + 0.001;
-          if (r > 0 && r < surface) {
-            const target = worldPos.clone().setLength(surface);
-            c.position.copy(target.sub(h.position));
-          }
-        }
-      }
-    }
-    // Scenery shares the geographic frame with the land. An independent wobble
-    // visibly drifted trees/buildings away from their countries while zooming.
-    group.rotation.set(0, 0, 0);
-    // Keep scenery rigidly registered to the globe at every zoom. Scaling a
-    // merged, globe-wide tree mesh around one holder pivot made it drift away
-    // from the land as the camera approached.
+  function update(t, selected, anchor) {
+    if (!animate) return;
+    const r = getSurfaceRadius();
+    if (reduced.matches && lastRadius === r && lastSelection === selected) return;
+    if (reduced.matches) t = 0;
+    lastRadius = r;
+    lastSelection = selected;
+    land.scale.setScalar(r);
+    animate(t, r, selected);
+    traffic(t);
+    flag(selected && !habitats[selected] ? db.metaBy3.get(selected) : null, anchor, r, t);
   }
-
   return { group, load, update };
 }

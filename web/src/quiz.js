@@ -2,7 +2,7 @@
    quiz.js — Game modes from earth3s_kids_v2_6, integrated with the current app.
    Every round uses the locally loaded country catalog; no remote game data.
    ========================================================================== */
-import { db, viCountryName, continentName, viRegionName, flagEmoji } from './data.js';
+import { db, viCountryName, continentName, viRegionName, flagHtml, flagEmoji } from './data.js';
 
 export const GAME_MODES = [
   { id: 'flag', icon: '🏳️', title: 'Tìm lá cờ', description: 'Nghe tên nước rồi chọn lá cờ.' },
@@ -24,6 +24,7 @@ const EASY_ISOS = new Set([
   'LAO', 'NPL', 'CHE',
 ]);
 const ANIMALS = {
+  VNM: ['🕊️', 'Cò trắng', 'Cò trắng thường kiếm ăn trên đồng ruộng Việt Nam.'],
   CHN: ['🐼', 'Gấu trúc lớn', 'Gấu trúc lớn sống tự nhiên ở Trung Quốc.'],
   AUS: ['🦘', 'Chuột túi kangaroo', 'Úc nổi tiếng với chuột túi kangaroo.'],
   NZL: ['🐦', 'Chim kiwi', 'Chim kiwi là loài chim bản địa của New Zealand.'],
@@ -32,7 +33,7 @@ const ANIMALS = {
   CAN: ['🦫', 'Hải ly', 'Hải ly là một loài vật biểu tượng của Canada.'],
   USA: ['🦅', 'Đại bàng đầu trắng', 'Đại bàng đầu trắng là biểu tượng của Mỹ.'],
   IND: ['🐅', 'Hổ Bengal', 'Ấn Độ có nhiều hổ Bengal hoang dã.'],
-  BRA: ['🦜', 'Vẹt Amazon', 'Brazil có nhiều loài vẹt trong rừng Amazon.'],
+  BRA: ['🦜', 'Vẹt đuôi dài xanh', 'Brazil là quê hương của nhiều loài vẹt đuôi dài.'],
   EGY: ['🐪', 'Lạc đà', 'Lạc đà thích nghi với khí hậu khô nóng ở Ai Cập.'],
   ZAF: ['🦁', 'Sư tử châu Phi', 'Nam Phi có nhiều loài thú lớn.'],
   RUS: ['🐻', 'Gấu nâu', 'Nga có nhiều khu rừng rộng lớn.'],
@@ -188,7 +189,7 @@ export function createQuiz(options) {
       }
       case 'animal': {
         const [icon, name, fact] = ANIMALS[target.cca3];
-        return { mode: gameMode, target, stem: `Loài vật nào gắn với quốc gia này?`, opts, icon, cap: name, explain: fact };
+        return { mode: gameMode, target, stem: `Bạn thú này sống ở nước nào trong trò chơi?`, opts, icon, cap: name, explain: fact };
       }
       case 'capital': {
         const city = target.capital?.[0] || '—';
@@ -206,9 +207,12 @@ export function createQuiz(options) {
   }
 
   function updateScore() {
+    const progress=el.root.querySelector('progress');
+    progress.max=roundLength;
+    progress.value=total;
     el.score.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
       + '<path d="M12 2l2.9 6.3 6.6.9-4.8 4.7 1.2 6.6L12 17.4 6.1 20.5l1.2-6.6L2.5 9.2l6.6-.9z"/>'
-      + `</svg><span>${correct}/${total}</span><span class="sep">·</span><span>🔥 ${streak}</span>`;
+      + `</svg><span>${correct} sao</span><span class="sep">·</span><span>Câu ${total}/${roundLength}</span>`;
   }
 
   function renderOptions() {
@@ -224,15 +228,16 @@ export function createQuiz(options) {
       button.className = `opt-b${q.flagAnswers ? ' flag-answer' : ''}`;
       button.dataset.iso = m.cca3;
       if (q.flagAnswers) {
-        button.textContent = flagEmoji(m.cca2);
+        button.innerHTML = flagHtml(m.cca2);
         button.setAttribute('aria-label', `Cờ ${viCountryName(m)}`);
       } else {
         const icon = document.createElement('span');
         icon.className = 'em';
-        icon.textContent = flagEmoji(m.cca2);
+        if (q.mode !== 'reverse') icon.innerHTML = flagHtml(m.cca2);
+        else icon.textContent = String.fromCharCode(65+index);
         const name = document.createElement('span');
         name.className = 't';
-        name.textContent = `${index + 1}. ${viCountryName(m)}`;
+        name.textContent = viCountryName(m);
         button.append(icon, name);
         button.setAttribute('aria-label', viCountryName(m));
       }
@@ -254,7 +259,8 @@ export function createQuiz(options) {
     el.stem.textContent = q.stem;
     const hasStimulus = !!(q.icon || q.cap || q.speech);
     el.stim.hidden = !hasStimulus;
-    el.stimIcon.textContent = q.icon || '';
+    if (q.mode==='reverse') el.stimIcon.innerHTML=flagHtml(q.target.cca2);
+    else el.stimIcon.textContent = q.icon || '';
     el.stimCap.textContent = q.cap || '';
     el.stimSpeak.hidden = !q.speech;
     if (q.speech) el.stimSpeak.onclick = () => onSpeak(q.speech.text, q.speech.lang);
@@ -336,7 +342,7 @@ export function createQuiz(options) {
     el.next.disabled = false;
     updateScore();
     onCorrect(target, { mode, streak, age });
-    if (q.mode !== 'touch') onFly?.(target.cca3);
+    if (q.mode !== 'touch' && q.mode !== 'map') onFly?.(target.cca3);
     return true;
   }
 
@@ -350,6 +356,7 @@ export function createQuiz(options) {
 
   function hide() {
     open = false;
+    onClearSelection();
     el.root.classList.remove('show', 'touch-mode', 'flag-mode');
     el.root.setAttribute('aria-hidden', 'true');
   }

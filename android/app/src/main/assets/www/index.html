@@ -34,9 +34,12 @@
 
 <!-- ================= thanh trên ================= -->
 <header id="topbar">
-  <div id="brand" aria-hidden="true"><span class="ball"></span><b>Earth3D</b></div>
+  <div id="brand" aria-hidden="true"><svg viewBox="0 0 40 40" class="ball"><circle cx="20" cy="20" r="17" fill="#167bbb"/><path fill="#8ad960" d="M6 10q3-5 12-7l5 6-5 5-5-2-1 6-6-2zm9 12 6-4 10 5-6 8-5 4-1-7zM30 7l5 6 1 6-7-3-3-4z"/><path fill="none" stroke="#ffb127" stroke-width="3" d="M5 19C-8 39 42 19 38 10Q37 7 32 9"/></svg><b>Earth3D</b></div>
   <button class="tbtn" id="btnCountries" aria-label="Danh sách quốc gia" aria-expanded="false" aria-controls="countryDrawer">
     <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <button class="tbtn" id="btnFlights" aria-label="Tuyến bay quốc gia" aria-expanded="false" aria-controls="flightPanel">
+    <svg viewBox="0 0 24 24"><path d="m3 13 3 1 4-5-6-4 2-2 9 2 4-3q4-1 3 3l-4 4 2 9-2 2-4-6-5 4 1 3-2 1-3-4-4-3z"/></svg>
   </button>
   <button class="tbtn tourToggle" id="tourToggle" aria-pressed="false" disabled>
     <span id="tourIcon">▶</span>
@@ -53,15 +56,29 @@
   <button class="tbtn" id="btnSpace" aria-label="Chế độ không gian" aria-pressed="false">
     <svg viewBox="0 0 24 24"><path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8Z"/></svg>
   </button>
-  <button class="tbtn" id="btnReset" aria-label="Về góc nhìn đầu">
+  <button class="tbtn" id="btnReset" aria-label="Căn giữa máy bay hoặc về góc nhìn đầu">
     <svg viewBox="0 0 24 24"><path d="M4 10.4 12 3.8l8 6.6"/><path d="M6.5 9.4V20h11V9.4"/><path d="M10 20v-5.2h4V20"/></svg>
   </button>
 </header>
+<section id="flightPanel" class="flightPanel" aria-label="Tạo chuyến bay" hidden>
+  <header><h2>Chuyến bay của bé</h2><button id="flightClose" class="icobtn" aria-label="Đóng tuyến bay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button></header>
+  <label for="flightFrom">Khởi hành</label>
+  <select id="flightFrom" aria-label="Quốc gia khởi hành"></select>
+  <label for="flightTo">Điểm đến</label>
+  <select id="flightTo" aria-label="Quốc gia điểm đến"></select>
+  <button id="flightStart" type="button">Cất cánh</button>
+  <button id="flightStop" class="flightStop" hidden type="button">Dừng theo dõi</button>
+</section>
+<section id="flightHud" class="flightHud" aria-live="polite" hidden>
+  <div class="flightHudHeading"><strong id="flightHudRoute">✈ Đang bay</strong><span id="flightHudTimer">20 giây</span></div>
+  <div id="flightHudProgress" class="flightHudProgress" role="progressbar" aria-label="Tiến độ chuyến bay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="flightHudFill"></span></div>
+  <button id="flightStopHud" type="button">Dừng chuyến bay</button>
+</section>
 
 <!-- ================= dock dưới ================= -->
 <nav id="dock" role="toolbar" aria-label="Trò chơi">
   <button class="kidBtn coral" id="btnQuiz">
-    <svg viewBox="0 0 24 24"><path d="M8 5h8l3 5.5-2.5 1.6L18 18l-4 3-2-3.4L10 21l-4-3 1.5-5.9L5 10.5 8 5Z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M7 6h10q3 0 4 6l1 5q-1 5-6 0l-1-1H9l-1 1q-5 5-6 0l1-5q1-6 4-6Z"/><path d="M6 11h4m-2-2v4m7-1h.1m2-2h.1"/></svg>
     Chơi
   </button>
   <button class="kidBtn light" id="btnPassport">
@@ -74,7 +91,22 @@
   </button>
 </nav>
 
-<div id="passport" class="pmodal" hidden>
+<div id="gameMenu" class="pmodal" hidden role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="gameMenuTitle">
+  <div class="pbox gameBox">
+    <header>
+      <h2 id="gameMenuTitle">Trạm trò chơi</h2>
+      <button id="gameMenuClose" class="icobtn close" aria-label="Đóng trò chơi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
+    </header>
+    <p class="gameIntro">Chọn độ tuổi của bé</p>
+    <div class="gameAge" role="group" aria-label="Độ tuổi">
+      <button type="button" data-game-age="easy">4–5 tuổi</button>
+      <button type="button" data-game-age="older">6–8 tuổi</button>
+    </div>
+    <div id="gameModes" class="gameModes"></div>
+  </div>
+</div>
+
+<div id="passport" class="pmodal" hidden role="dialog" aria-modal="true" aria-label="Hộ chiếu">
   <div class="pbox">
     <header>
       <h2>Hộ chiếu của bé</h2>
@@ -83,42 +115,34 @@
       </button>
     </header>
     <p class="pmuted" id="passSummary">Chưa có con tem nào. Chạm một nước trên quả cầu để lấy tem.</p>
+    <div id="passMedals" class="gameMedals"></div>
     <div id="passGrid" class="pgrid"></div>
+    <p class="passportNote">Tiến độ được lưu trên thiết bị này.</p>
   </div>
 </div>
 
-<!-- ================= hướng dẫn cài giọng Việt ================= -->
-<div id="voiceHelp" class="pmodal" hidden>
-  <div class="pbox">
+<!-- Thông báo TTS gọn; chỉ mở nếu speech engine không dùng được. -->
+<div id="voiceHelp" class="pmodal" hidden role="dialog" aria-modal="true" aria-labelledby="voiceHelpTitle">
+  <div class="pbox voice-box">
     <header>
-      <h2>Cài giọng đọc tiếng Việt</h2>
-      <button id="voiceHelpClose" class="icobtn close" aria-label="Đóng">×</button>
+      <h2 id="voiceHelpTitle">Chưa đọc được tên nước</h2>
+      <button id="voiceHelpClose" class="icobtn close" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
     </header>
-    <p class="pmuted">Máy này chưa có giọng tiếng Việt, nên nút “Nghe” không đọc được. Cài một giọng tiếng Việt như sau:</p>
-    <ol class="voice-steps">
-      <li><b>Windows 11:</b> Cài đặt → Thời gian &amp; ngôn ngữ → Ngôn ngữ &amp; khu vực → Thêm ngôn ngữ → chọn “Tiếng Việt” → cài đặt (bật Text-to-speech).</li>
-      <li><b>Windows 10:</b> Cài đặt → Thời gian &amp; ngôn ngữ → Ngôn ngữ → Thêm ngôn ngữ ưa thích → Tiếng Việt → Tùy chọn → tải “Speech”.</li>
-      <li><b>macOS:</b> Cài đặt hệ thống → Trợ năng → Nội dung nói → Giọng hệ thống → tải giọng tiếng Việt.</li>
-      <li><b>Android/iOS:</b> Cài đặt → Trợ năng → Chuyển văn bản thành giọng nói → tải giọng tiếng Việt.</li>
-    </ol>
-    <p class="pmuted">Sau khi cài xong, đóng và mở lại trình duyệt (hoặc tải lại trang) để giọng xuất hiện.</p>
+    <p class="voice-copy" id="voiceHelpMessage">Hãy kiểm tra cài đặt chuyển văn bản thành giọng nói và tải giọng Tiếng Việt, rồi thử lại.</p>
     <div class="voice-actions">
-      <button id="voiceHelpTry" class="pill">Thử lại</button>
-      <button id="voiceHelpWin" class="pill">Mở cài đặt Windows</button>
+      <button id="voiceHelpTry" class="pill">Thử đọc lại</button>
     </div>
   </div>
 </div>
 
-
-
 <!-- ================= ô tìm kiếm ================= -->
 <div id="searchWrap">
-  <svg class="sicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 3a7.5 7.5 0 015.9 12.1l4.3 4.3-1.4 1.4-4.3-4.3A7.5 7.5 0 1110.5 3zm0 2a5.5 5.5 0 100 11 5.5 5.5 0 000-11z"/></svg>
-  <input id="search" type="search" placeholder="Tìm nước…"
+  <svg class="sicon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+  <input id="search" type="search" placeholder="Tìm quốc gia…" aria-label="Tìm quốc gia"
          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
          role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="results">
   <button id="clear" class="icobtn" aria-label="Xoá tìm kiếm">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg>
   </button>
   <div id="results" role="listbox" aria-live="polite"></div>
 </div>
@@ -128,7 +152,7 @@
   <div id="countryHead">
     <div class="countryHeadRow">
       <h2>Khám phá thế giới</h2>
-      <button id="countryClose" class="icobtn close" aria-label="Đóng danh sách">×</button>
+      <button id="countryClose" class="icobtn close" aria-label="Đóng danh sách"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
     </div>
     <p id="countryCount">Đang tải danh sách…</p>
     <input id="countryFilter" type="search" placeholder="Tìm quốc gia, vùng lãnh thổ…" aria-label="Lọc danh sách quốc gia">
@@ -151,8 +175,9 @@
     <div><em>Thủ đô</em><b id="cCap">—</b></div>
   </div>
   <div class="cacts">
-    <button id="btnDetail" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/></svg>Chi tiết</button>
-    <button id="btnSpeak" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>Nghe</button>
+    <span id="cIcon"></span>
+    <button id="btnSpeak" class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4 4 0 00-2-3.5v7a4 4 0 002-3.5zm-2 8.3a7 7 0 000-14.6v2.1a5 5 0 010 10.5v2z"/></svg>Nghe tên</button>
+    <button id="btnCardClose" class="icobtn" aria-label="Bỏ chọn quốc gia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
   </div>
 </section>
 
@@ -179,95 +204,22 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5.5a1.5 1.5 0 013 0v6a1.5 1.5 0 01-3 0v-6zm0 8.5a1.5 1.5 0 013 0 1.5 1.5 0 01-3 0zM12 2a10 10 0 00-8 16l1.4-1.4a8 8 0 1113.2 0L20 18A10 10 0 0012 2z"/></svg>
   <span>Kéo để xoay · 2 ngón để phóng · Chạm nước để xem</span>
 </div>
-<!-- ================= tấm chi tiết (trượt từ phải) ================= -->
-<aside id="sheet" aria-hidden="true">
-  <div class="sgrip"></div>
-  <header class="shead">
-    <span id="sFlag" class="sflag">🌍</span>
-    <span class="smeta">
-      <b id="sName">—</b>
-      <i id="sOff"></i>
-    </span>
-    <button id="closeSheet" class="icobtn close" aria-label="Đóng">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
-    </button>
-  </header>
-
-  <div class="kpis">
-    <div><em>Diện tích</em><b id="area">—</b><i id="arank"></i></div>
-    <div><em>Dân số</em><b id="pop">—</b><i id="prank"></i></div>
-    <div><em>GDP</em><b id="gdp">—</b><i id="grank"></i></div>
-    <div><em>GDP/người</em><b id="gdppc">—</b><i id="gyear"></i></div>
-  </div>
-
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-t="tong" role="tab">Tổng quan</button>
-    <button class="tab" data-t="dia" role="tab">Địa lý</button>
-    <button class="tab" data-t="kinh" role="tab">Kinh tế</button>
-    <button class="tab" data-t="xa" role="tab">Xã hội</button>
-  </nav>
-
-  <div class="panels">
-    <div class="panel active" id="p-tong" role="tabpanel">
-      <dl class="rows">
-        <dt>Thủ đô</dt><dd id="vCapital">—</dd>
-        <dt>Châu lục</dt><dd id="vContinent">—</dd>
-        <dt>Khu vực</dt><dd id="vRegion">—</dd>
-        <dt>Mã ISO</dt><dd id="vIso">—</dd>
-        <dt>Tiền tệ</dt><dd id="vCurrency">—</dd>
-        <dt>Ngôn ngữ</dt><dd id="vLang">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-dia" role="tabpanel">
-      <dl class="rows">
-        <dt>Mật độ</dt><dd id="vDensity">—</dd>
-        <dt>Láng giềng</dt><dd id="vNeighbors">—</dd>
-        <dt>Giáp biển</dt><dd id="vIsland">—</dd>
-        <dt>Qua xích đạo</dt><dd id="vCross">—</dd>
-        <dt>Cách xích đạo</dt><dd id="vEqDist">—</dd>
-        <dt>Bán cầu</dt><dd id="vHemi">—</dd>
-        <dt>Toạ độ</dt><dd id="vCoords">—</dd>
-        <dt>Tên miền</dt><dd id="vTld">—</dd>
-        <dt>Mã điện thoại</dt><dd id="vCalling">—</dd>
-        <dt>Nước láng giềng</dt><dd id="vBorders">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-kinh" role="tabpanel">
-      <dl class="rows">
-        <dt>Hạng GDP</dt><dd id="vGgr">—</dd>
-        <dt>Sản phẩm</dt><dd id="vGshare">—</dd>
-        <dt>Hạng dân số</dt><dd id="vPgr">—</dd>
-        <dt>Dân cố</dt><dd id="vPshare">—</dd>
-        <dt>Hạng diện tích</dt><dd id="vAgr">—</dd>
-        <dt>Tỉ trọng đất</dt><dd id="vAshare">—</dd>
-        <dt>Tăng trưởng</dt><dd id="vGrowth">—</dd>
-      </dl>
-    </div>
-    <div class="panel" id="p-xa" role="tabpanel">
-      <dl class="rows">
-        <dt>Tuổi thọ</dt><dd id="vLife">—</dd>
-        <dt>Đô thị hoá</dt><dd id="vUrban">—</dd>
-        <dt>Rừng</dt><dd id="vForest">—</dd>
-        <dt>Tên dân</dt><dd id="vDemonym">—</dd>
-      </dl>
-    </div>
-  </div>
-</aside>
-
 <!-- ================= chế độ hỏi đáp ================= -->
 <div id="quiz" class="quiz" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Hỏi đáp">
   <header class="qhead">
     <b data-q="score" class="qscore"></b>
     <button class="icobtn" data-close aria-label="Đóng hỏi đáp">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 5.7 18.3 4.3 16.9 9.2 12 4.3 7.1 5.7 5.7l4.9 4.9 4.9-4.9z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg>
     </button>
   </header>
 
+  <progress id="roundProgress" aria-label="Tiến độ vòng chơi"></progress>
   <div class="qstage" data-q="stage">
     <p class="qstem" data-q="stem"></p>
     <div class="qstim" data-q="stim" hidden>
       <span class="qstimIcon" data-q="stimIcon"></span>
       <span class="qstimCap" data-q="stimCap"></span>
+      <button class="qstimSpeak" data-q="stimSpeak" type="button" aria-label="Nghe lời chào" hidden>🔊</button>
     </div>
     <div class="qopts" data-q="opts"></div>
     <p class="qmsg" data-q="msg"></p>

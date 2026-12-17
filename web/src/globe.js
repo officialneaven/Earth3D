@@ -9,20 +9,32 @@
    ========================================================================== */
 import * as THREE from '../vendor/three.module.js';
 import { createScenery } from './scenery.js';
-import { llv, polygonParts, normRing, featureContains } from './geo.js';
+import { createFlight } from './flight.js';
+import { BufferGeometryUtils } from '../vendor/BufferGeometryUtils.js';
+import { simplifyTopology, localFrame, llv, polygonParts, normRing, featureContains } from './geo.js';
 import { palette, assignColors, contStart, UNKNOWN_REGION } from './palette.js';
 import { db } from './data.js';
 
 const OCEAN_R = 0.9975;
 const DEG = Math.PI / 180;
 
-export function createGlobe({ stage, onSelect }) {
+function deviceProfile() {
   const isMobile = matchMedia('(max-width:760px)').matches
     || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-    || (navigator.maxTouchPoints || 0) > 1;
+    || (navigator.maxTouchPoints || 0) > 0;
   const cpuThreads = Number(navigator.hardwareConcurrency) || 8;
   const deviceMemory = Number(navigator.deviceMemory) || 0;
-  const isLowPower = isMobile && (cpuThreads <= 4 || (deviceMemory > 0 && deviceMemory <= 4));
+  const isLowPower = (cpuThreads <= 4 || (deviceMemory > 0 && deviceMemory <= 4));
+  return {isMobile,isLowPower};
+}
+
+export function prepareMap(topo) {
+  const {isMobile,isLowPower}=deviceProfile();
+  return isLowPower || isMobile ? simplifyTopology(topo,isLowPower ? .035 : .018) : topo;
+}
+
+export function createGlobe({stage,onSelect}) {
+  const {isMobile,isLowPower}=deviceProfile();
   const targetFrameMs = isLowPower ? 1000 / 30 : 1000 / 60;
   let lastRenderAt = 0;
 
@@ -42,36 +54,38 @@ export function createGlobe({ stage, onSelect }) {
   // Khoảng cách mặc định TÍNH TOÁN để cầu luôn nằm gọn trong khung ở mọi
   // tỉ lệ màn hình (kể cả màn gập ngang), thay vì hard-code gây tràn viền.
   function fitDistance() {
-    const R = 1.07, m = .76;
+    const R = 1.04, m = innerHeight < 500 ? .65 : .755;
     const halfFov = Math.tan(19 * DEG);
     const dV = R / (m * halfFov);
     const dH = R / (m * halfFov * Math.max(.4, camera.aspect));
-    return THREE.MathUtils.clamp(Math.max(dV, dH), 1.45, 5.4);
+    return THREE.MathUtils.clamp(Math.max(dV, dH), 1.45, 10);
   }
   camera.position.set(0, 0, fitDistance());
 
-  // iPad 7-class hardware benefits much more from fewer shaded pixels than
-  // from Retina-resolution output; retain a small adaptive range for clarity.
-  const dprMax = isLowPower ? 1 : isMobile ? 1.25 : 2;
-  const dprMin = isLowPower ? .65 : isMobile ? .8 : 1;
-  let curDpr = Math.min(devicePixelRatio || 1, dprMax);
+  // Limit total framebuffer pixels as well as DPR on large foldable displays.
+  const pixelBudget = isLowPower ? 900000 : isMobile ? 1800000 : 2700000;
+  const maxRatio = () => Math.min(devicePixelRatio || 1, isLowPower ? 1 : isMobile ? 1.35 : 2,
+    Math.sqrt(pixelBudget / Math.max(1,innerWidth*innerHeight)));
+  let dprMax = maxRatio(), curDpr = dprMax;
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isMobile, powerPreference: 'high-performance', alpha: true,
+    antialias: !isMobile && !isLowPower && innerWidth*innerHeight<2100000, powerPreference: 'high-performance', alpha: true,
   });
   renderer.setClearColor(0x000000, 0);
-  // Texture trong GLB ở không gian sRGB: bật để màu không bị tối/xám.
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMappingExposure = .92;
   stage.appendChild(renderer.domElement);
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{ S.dirty=true; });
 
   const world = new THREE.Group();
+  const homeView = localFrame(19,105).invert();
+  world.quaternion.copy(homeView);
   scene.add(world);
   const waterGroup = new THREE.Group(), landGroup = new THREE.Group();
   const envGroup = new THREE.Group(), overlayGroup = new THREE.Group();
   world.add(waterGroup, landGroup, envGroup, overlayGroup);
 
-  /* Cảnh vật 3D: asset (B) của earth-cartoon, gắn theo từng quốc gia. */
+  /* Cùng hệ tọa độ với địa hình. */
   const scenery = createScenery({ getSurfaceRadius: () => landRadius(), lowPower: isLowPower });
   world.add(scenery.group);
 
@@ -95,16 +109,16 @@ export function createGlobe({ stage, onSelect }) {
     t.repeat.set(5, 3);
     return t;
   }
-  const wave = waveTexture(isLowPower ? 256 : 512);
+  const wave = isLowPower ? null : waveTexture(512);
   const oceanMat = new THREE.MeshPhongMaterial({
-    color: 0x0a4e73, specular: 0x000000, shininess: 700, bumpMap: wave, bumpScale: .004,
+    color: 0x05346e, specular: 0x000000, shininess: 700, bumpMap: wave, bumpScale: .004,
   });
   const ocean = new THREE.Mesh(
     new THREE.SphereGeometry(OCEAN_R, isMobile ? 72 : 104, isMobile ? 48 : 72), oceanMat);
   waterGroup.add(ocean);
 
   const waterFresnel = new THREE.Mesh(
-    new THREE.SphereGeometry(OCEAN_R * 1.007, isMobile ? 64 : 96, isMobile ? 42 : 64),
+    ocean.geometry.clone().scale(1.001,1.001,1.001),
     new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uTime: { value: 0 } },
@@ -155,10 +169,10 @@ export function createGlobe({ stage, onSelect }) {
   /* ---------- ánh sáng ----------
      Ambient thấp để màu châu lục giữ độ đậm. Nguồn sáng phụ LỆCH sang một bên
      để vệt phản chiếu mặt biển không rơi vào giữa quả cầu (giữa màn hình). */
-  scene.add(new THREE.AmbientLight(0xffffff, .30));
+  scene.add(new THREE.AmbientLight(0xffffff, .43));
   const hemi = new THREE.HemisphereLight(0xfffbf3, 0x7a7167, .18);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, .98);
+  const sun = new THREE.DirectionalLight(0xffffff, .66);
   sun.position.set(3.8, 2.5, 4.4);
   scene.add(sun);
   const rim = new THREE.DirectionalLight(0xbfe8ff, .22); rim.position.set(-4.2, 1.4, -2.2); scene.add(rim);
@@ -180,11 +194,11 @@ const LAND_R_RELIEF = 1.0055;
 const LAND_R_FLAT = 1.0022;
 const landRadius = () => (S.relief ? LAND_R_RELIEF : LAND_R_FLAT);
 const MAX_EDGE_RAD = 8 * DEG;
-  const MAX_DEPTH = 8;
+  const MAX_DEPTH = 12;
 
   function countryGeometry(f, radius) {
     const pos = [], norm = [];
-    let minRadius = Infinity, tris = 0;
+
 
     const edgeAngle = (a, b) => Math.acos(THREE.MathUtils.clamp(a.dot(b) / (radius * radius), -1, 1));
     const sphereMid = (a, b) => {
@@ -200,12 +214,9 @@ const MAX_EDGE_RAD = 8 * DEG;
       if (max <= MAX_EDGE_RAD || depth >= MAX_DEPTH) {
         for (const v of [a, b, c]) {
           pos.push(v.x, v.y, v.z);
-          const n = v.clone().normalize();
-          norm.push(n.x, n.y, n.z);
+          norm.push(v.x/radius,v.y/radius,v.z/radius);
         }
-        const cr = (a.length() + b.length() + c.length()) / 3;
-        if (cr < minRadius) minRadius = cr;
-        tris++;
+
         return;
       }
       // Cắt đôi cạnh dài nhất: số tam giác tăng ít hơn hẳn so với chia 4.
@@ -269,8 +280,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
     g.computeBoundingSphere();
-    g.userData.triangles = tris;
-    g.userData.minRadius = minRadius;
+
     return g;
   }
 /* ---------- đường viền: vật liệu nét đứt chạy được ---------- */
@@ -315,14 +325,17 @@ const MAX_EDGE_RAD = 8 * DEG;
   /** Tường bờ: dựng từ topojson.mesh (đường bờ liên nối), có chỉ số tam giác. */
   function coastWallGeometry(geo, r0, r1) {
     const pos = [], idx = [];
-    let o = 0;
-    const add = (line) => {
-      for (let i = 0; i < line.length - 1; i++) {
-        const a0 = llv(line[i][1], line[i][0], r0), a1 = llv(line[i][1], line[i][0], r1);
-        const b0 = llv(line[i + 1][1], line[i + 1][0], r0), b1 = llv(line[i + 1][1], line[i + 1][0], r1);
-        pos.push(a0.x, a0.y, a0.z, a1.x, a1.y, a1.z, b0.x, b0.y, b0.z, b1.x, b1.y, b1.z);
-        idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
-        o += 4;
+    const add = line => {
+      let previous = null;
+      for (let i=0;i<line.length;i++) {
+        const top=llv(line[i][1],line[i][0],r1);
+        // Simplify only the vertical skirt on small devices, never the shoreline.
+        if (isLowPower && previous && i<line.length-1 && previous.distanceToSquared(top)<.000004) continue;
+        const bottom=top.clone().multiplyScalar(r0/r1);
+        const o=pos.length/3;
+        pos.push(bottom.x,bottom.y,bottom.z,top.x,top.y,top.z);
+        if(previous)idx.push(o-2,o,o-1,o-1,o,o+1);
+        previous=top;
       }
     };
     if (geo.type === 'MultiLineString') geo.coordinates.forEach(add);
@@ -335,7 +348,8 @@ const MAX_EDGE_RAD = 8 * DEG;
   }
 
   /* ---------- dựng / xoá đất liền ---------- */
-  let countryMeshes = [], meshById = new Map(), colorIdx = new Map();
+  let surface = null, builtRadius = 1;
+  const ranges = [];
   let coastWall = null, coastLine = null, borderLine = null, selectedBorder = null;
   const labelAnchor = new Map();
   const fitCacheCountry = new Map(), fitCacheContinent = new Map();
@@ -346,13 +360,13 @@ const MAX_EDGE_RAD = 8 * DEG;
     (f == null ? null : db.metaByNum.get(String(f.id).padStart(3, '0'))) || null;
 
   function disposeLand() {
-    for (const m of countryMeshes) {
-      landGroup.remove(m);
-      m.geometry.dispose();
-      m.material.dispose();
+    if (surface) {
+      landGroup.remove(surface);
+      surface.geometry.dispose();
+      surface.material.dispose();
+      surface = null;
     }
-    countryMeshes = [];
-    meshById = new Map();
+    ranges.length = 0;
     for (const m of [coastWall, coastLine, borderLine]) {
       if (!m) continue;
       landGroup.remove(m);
@@ -363,7 +377,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     dashMaterials.length = 0;
   }
 /** Dựng lại toàn bộ lớp đất liền, chia lô để không đứng cứng UI. */
-    async function buildLand(onTick) {
+  async function buildLand(onTick) {
     disposeLand();
     labelAnchor.clear();
 
@@ -376,26 +390,20 @@ const MAX_EDGE_RAD = 8 * DEG;
       if (m?.region && contStart.has(m.region)) return m.region;
       return (m?.name?.common || '') === 'Antarctica' ? 'Antarctic' : UNKNOWN_REGION;
     };
-    colorIdx = assignColors(db.topo50, geoms, regionOf);
+    const colorIdx = assignColors(db.topo50, geoms, regionOf);
 
-    let n = 0;
+    let n = 0, offset = 0;
+    const chunks = [];
+    builtRadius = radius;
+    landGroup.scale.setScalar(1);
     for (const f of db.features) {
       const geom = countryGeometry(f, radius);
       if (!geom.getAttribute('position').count) continue;
-      // KHÔNG bật transparent khi opacity = 1: bật early-Z và loại bỏ
-      // việc phải sắp xếp trong suốt cho 241 mesh trên mỗi khung hình.
-      const mat = new THREE.MeshStandardMaterial({
-        color: palette[colorIdx.get(String(f.id)) ?? 0],
-        roughness: .50, metalness: 0, side: THREE.FrontSide,
-        transparent: false, depthWrite: true,
-      });
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.userData.feature = f;
-      mesh.userData.base = mat.color.getStyle();
-      mesh.renderOrder = 2;
-      landGroup.add(mesh);
-      countryMeshes.push(mesh);
-      meshById.set(String(f.id), mesh);
+      const count = geom.attributes.position.count;
+      const base = new THREE.Color(palette[colorIdx.get(String(f.id)) ?? contStart.get('Europe')]).convertSRGBToLinear();
+      ranges.push({ start:offset, end:offset+count, base, f });
+      offset += count;
+      chunks.push(geom);
 
       const m = metaFor(f);
       if (m) { const a = featureAnchor(f); if (a) labelAnchor.set(m.cca3, a); }
@@ -407,6 +415,19 @@ const MAX_EDGE_RAD = 8 * DEG;
       }
     }
 
+    // Territories without a separate polygon still have a position in the
+    // country catalog. Use it for navigation without creating fictitious land.
+    for(const m of db.metaBy3.values()){
+      if(!labelAnchor.has(m.cca3) && m.latlng?.length===2) {
+        labelAnchor.set(m.cca3,{lat:m.latlng[0],lon:m.latlng[1]});
+      }
+    }
+    const geometry = BufferGeometryUtils.mergeBufferGeometries(chunks);
+    geometry.setAttribute('color',new THREE.Uint8BufferAttribute(new Uint8Array(offset*3),3,true));
+    for (const chunk of chunks) chunk.dispose();
+    surface = new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({vertexColors:true}));
+    surface.renderOrder = 2;
+    landGroup.add(surface);
     const obj = db.topo50.objects.countries;
     const coast = topojson.mesh(db.topo50, obj, (a, b) => a === b);
     const borders = topojson.mesh(db.topo50, obj, (a, b) => a !== b);
@@ -428,10 +449,11 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     borderLine = new THREE.LineSegments(lineGeometry(borders, radius + .0022),
       dashMaterial(0x2c5f74, .006, .010, 0));
+    borderLine.computeLineDistances();
     borderLine.renderOrder = 4;
     landGroup.add(borderLine);
 
-    // Đặt cảnh vật 3D (asset B) lên các quốc gia.
+
     await buildScenery();
 
     fitCacheCountry.clear();
@@ -444,163 +466,25 @@ const MAX_EDGE_RAD = 8 * DEG;
   function buildScenery() {
     if (sceneryPromise) return sceneryPromise;
     sceneryPromise = scenery.load()
-      .then(() => { S.dirty = true; })
-      .catch((e) => { console.warn('scenery', e); });
+      .then(() => { S.dirty = true; });
     return sceneryPromise;
   }
 
   /* ---------- aircraft route and follow-camera ---------- */
-  const flightGroup = new THREE.Group();
-  flightGroup.name = 'country-flight';
-  world.add(flightGroup);
-  const aircraft = new THREE.Group();
-  const planeMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: .42, metalness: .12 });
-  const wingMat = new THREE.MeshStandardMaterial({ color: 0xf2a93b, roughness: .48, metalness: .06 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x4cafd1, roughness: .24, metalness: .18 });
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(.009, .014, .22, 10), planeMat);
-  fuselage.rotation.x = Math.PI / 2;
-  aircraft.add(fuselage);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(.011, .052, 10), planeMat);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.z = .132;
-  aircraft.add(nose);
-  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.009, 10, 8), glassMat);
-  cockpit.scale.set(.8, .58, 1.45);
-  cockpit.position.set(0, .011, .035);
-  aircraft.add(cockpit);
-
-  // Swept, tapered wing and tail-plane silhouettes replace the old blocky cross.
-  function addHorizontalWing(span, rootLead, rootTrail, tipLead, tipTrail, z = 0, material = wingMat) {
-    const shape = new THREE.Shape();
-    shape.moveTo(-span * .12, rootLead);
-    shape.lineTo(-span * .5, tipLead);
-    shape.lineTo(-span * .5, tipTrail);
-    shape.lineTo(-span * .12, rootTrail);
-    shape.lineTo(span * .12, rootTrail);
-    shape.lineTo(span * .5, tipTrail);
-    shape.lineTo(span * .5, tipLead);
-    shape.lineTo(span * .12, rootLead);
-    shape.closePath();
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: .007, bevelEnabled: true, bevelSegments: 1, steps: 1, bevelSize: .0015, bevelThickness: .0015 });
-    geometry.rotateX(Math.PI / 2);
-    geometry.translate(0, .0035, z);
-    aircraft.add(new THREE.Mesh(geometry, material));
-  }
-  addHorizontalWing(.205, .052, -.025, -.012, -.032);
-  addHorizontalWing(.12, .02, -.016, -.012, -.025, -.092);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(.008, .028, .048), wingMat);
-  fin.position.set(0, .014, -.097);
-  aircraft.add(fin);
-  aircraft.scale.setScalar(1.4);
-  flightGroup.add(aircraft);
-  const ambientFlights = [[35, 139, 1], [40, -74, -1], [51, 0, 1], [-23, -46, -1],
-    [1, 104, 1], [25, 55, -1], [19, 72, 1], [48, 2, -1]];
-  for (const [lat, lon, heading] of ambientFlights) {
-    const marker = aircraft.clone(true);
-    marker.scale.setScalar(.52);
-    const radial = llv(lat, lon, 1).normalize();
-    const tangent = new THREE.Vector3(0, 0, 1).cross(radial).normalize().multiplyScalar(heading);
-    const right = new THREE.Vector3().crossVectors(radial, tangent).normalize();
-    const up = new THREE.Vector3().crossVectors(tangent, right).normalize();
-    marker.position.copy(radial).multiplyScalar(1.055);
-    marker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, tangent));
-    marker.userData.ambient = true;
-    flightGroup.add(marker);
-  }
-  aircraft.visible = false;
-  let flight = null;
-  let flightReferenceAngle = null;
-  const flightPathSamples = 64;
-
-  function getFlightReferenceAngle() {
-    if (flightReferenceAngle !== null) return flightReferenceAngle;
-    const brunei = db.features.find(feature => metaFor(feature)?.cca3 === 'BRN');
-    const southKorea = db.features.find(feature => metaFor(feature)?.cca3 === 'KOR');
-    const from = brunei && featureAnchor(brunei);
-    const to = southKorea && featureAnchor(southKorea);
-    flightReferenceAngle = from && to
-      ? llv(from.lat, from.lon, 1).angleTo(llv(to.lat, to.lon, 1))
-      : 0.6087; // Fallback: Brunei–Seoul great-circle angle.
-    return Math.max(flightReferenceAngle, 0.01);
-  }
-
-  function pathDirection(a, rotation, angle, t) {
-    const direction = a.clone().applyQuaternion(rotation.clone().slerp(new THREE.Quaternion(), 1 - t));
-    // Keep arc route robust for near-antipodal routes and lift it above the terrain.
-    if (angle > Math.PI - .02) direction.copy(a).lerp(a.clone().applyQuaternion(rotation), t).normalize();
-    return direction;
-  }
-
-  function startFlight(fromFeature, toFeature) {
-    const start = featureAnchor(fromFeature), end = featureAnchor(toFeature);
-    if (!start || !end) return false;
-    const a = llv(start.lat, start.lon, 1).normalize();
-    const b = llv(end.lat, end.lon, 1).normalize();
-    const angle = a.angleTo(b);
-    if (angle < .001) return false;
-    const rotation = new THREE.Quaternion().setFromUnitVectors(a, b);
-    const points = [];
-    for (let i = 0; i <= flightPathSamples; i++) {
-      const t = i / flightPathSamples;
-      points.push(pathDirection(a, rotation, angle, t).multiplyScalar(1.035 + Math.sin(Math.PI * t) * .17));
-    }
-    for (const key of ['route', 'trail']) {
-      const old = flightGroup.userData[key];
-      if (!old) continue;
-      flightGroup.remove(old);
-      old.geometry.dispose();
-      old.material.dispose();
-      delete flightGroup.userData[key];
-    }
-    // The complete route stays faint; the bright trail grows behind the airplane
-    // so the animation reads as a journey rather than a line appearing by itself.
-    const route = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, .0017, 5, false),
-      new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: .16, depthWrite: false }));
-    const trailGeometry = new THREE.BufferGeometry();
-    const trailPositions = new Float32Array((flightPathSamples + 1) * 3);
-    const trailAttribute = new THREE.BufferAttribute(trailPositions, 3).setUsage(THREE.DynamicDrawUsage);
-    trailGeometry.setAttribute('position', trailAttribute);
-    trailGeometry.setDrawRange(0, 0);
-    const trail = new THREE.Line(trailGeometry,
-      new THREE.LineBasicMaterial({ color: 0xffc857, transparent: true, opacity: .96, depthWrite: false }));
-    route.renderOrder = 10;
-    trail.renderOrder = 11;
-    flightGroup.userData.route = route;
-    flightGroup.userData.trail = trail;
-    flightGroup.add(route, trail);
-
-    const referenceAngle = getFlightReferenceAngle();
-    const duration = THREE.MathUtils.clamp(angle / referenceAngle * 20, 4, 120);
-    const cameraDirection = camera.position.clone().normalize();
-    flight = {
-      a, b, rotation, angle, points, route, trail, trailPositions,
-      fromFeature, toFeature, t: 0, elapsed: 0, duration,
-      cameraStartDirection: cameraDirection,
-      cameraStartDistance: camera.position.length(), cameraBlend: 0,
-    };
-    aircraft.visible = true;
-    tween = null;
+  const flights = createFlight(world,camera);
+  function startFlight(from,to) {
+    if (!flights.start(featureAnchor(from),featureAnchor(to),to)) return false;
     inertiaSpeed = 0;
     S.spin = false;
+    tween = null;
     S.dirty = true;
     return true;
   }
-
-  function recenterFlight() {
-    if (!flight) { resetView(); return false; }
-    flight.cameraStartDirection.copy(camera.position).normalize();
-    flight.cameraStartDistance = camera.position.length();
-    flight.cameraBlend = 0;
-    S.dirty = true;
-    return true;
-  }
-
   function stopFlight() {
-    flight = null;
-    aircraft.visible = false;
+    flights.stop();
     resetView();
   }
+  function recenterFlight() { return flights.recenter(); }
 
   /* ---------- xích đạo, chí tuyến, lưới toạ độ ---------- */
   function latLine(lat, color, opacity, dashed, r = 1.026) {
@@ -628,7 +512,7 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   const geoGroup = new THREE.Group();
   geoGroup.add(
-    latLine(0, 0xffa21a, .90, false, 1.032),
+    latLine(0, 0xffb335, .65, true, 1.01),
     latLine(23.4366, 0xf2b84d, .38, true),
     latLine(-23.4366, 0xf2b84d, .38, true),
     latLine(66.5634, 0xf2b84d, .27, true),
@@ -670,6 +554,7 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   /** Điểm "sâu nhất" trong đa giác: dùng làm vị trí nhãn và tâm khi zoom. */
   function featureAnchor(f) {
+    if (f.id === '010') return {lat:-83,lon:0};
     let best = null, bestArea = -1;
     for (const poly of polygonParts(f)) {
       if (!poly?.length) continue;
@@ -718,6 +603,7 @@ const MAX_EDGE_RAD = 8 * DEG;
           }
         }
       }
+      if (pd < 0) continue;
       best = { lon: px, lat: py };
       bestArea = area;
     }
@@ -739,23 +625,20 @@ const MAX_EDGE_RAD = 8 * DEG;
 /* ---------- chọn / bỏ chọn ---------- */
   function applyFocus() {
     const sel = S.selectedIso;
-    // Khi bật chế độ tập trung, phải ẩn LUÔN cả tường bờ và đường biên giới
-    // của các nước khác. Nếu không, các "vách đất" cao của nước lân cận sẽ
-    // vẫn hiện lên như những mảnh tối treo quanh nước đang chọn.
-    const dim = !!(sel && S.focus);
-    for (const m of countryMeshes) {
-      if (!m.userData.feature) continue;
-      const iso = metaFor(m.userData.feature)?.cca3;
-      const isSel = sel && iso === sel;
-      // Giữ tất cả các nước còn nhìn thấy; nước khác chỉ bị làm mờ màu,
-      // giống bản v2.6 (không ẩn hoàn toàn).
-      m.visible = true;
-      if (dim && !isSel) m.material.color.set(0xd2dae0);
-      else m.material.color.set(m.userData.base);
-      // Keep every country on the same radial surface. Scaling only the
-      // selected mesh made it rise above its coast and scenery at close zoom.
+    const dim = !!(S.selected && S.focus);
+    if (surface) {
+      const colors = surface.geometry.attributes.color;
+      const muted = new THREE.Color(0xcfc6bb).convertSRGBToLinear();
+      for (const {start,end,base,f} of ranges) {
+        const color = dim && f !== S.selected ? muted : base;
+        const r = color.r*255, g = color.g*255, b = color.b*255;
+        for(let i=start*3;i<end*3;i+=3) {
+          colors.array[i]=r; colors.array[i+1]=g; colors.array[i+2]=b;
+        }
+      }
+      colors.needsUpdate = true;
     }
-    if (coastWall) coastWall.visible = !dim;
+    if (coastWall) coastWall.visible = !dim && S.relief;
     if (coastLine) coastLine.visible = !dim;
     if (borderLine) borderLine.visible = !dim;
     if (selectedBorder) selectedBorder.visible = !!sel;
@@ -776,7 +659,7 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   function drawSelectedBorder(f) {
     clearSelectedBorder();
-    const r = landRadius() + 0.020;
+    const r = landRadius() + 0.0028;
     const lines = [];
     for (const poly of polygonParts(f)) {
       for (const ring of poly) {
@@ -801,7 +684,11 @@ const MAX_EDGE_RAD = 8 * DEG;
       || { lat: m?.latlng?.[0] || 0, lon: m?.latlng?.[1] || 0 };
     const c = llv(anc.lat, anc.lon, 1).normalize();
     let maxA = 0;
-    for (const v of sampleVectors(f, 120)) maxA = Math.max(maxA, c.angleTo(v));
+    // Distant dependencies should not force a mainland view back to world scale.
+    const mainland = polygonParts(f).find(poly=>featureContains({geometry:{type:'Polygon',coordinates:poly}},anc.lon,anc.lat));
+    const scope = mainland && ['USA','FRA','RUS','AUS','NOR','DNK'].includes(m?.cca3)
+      ? {geometry:{type:'Polygon',coordinates:mainland}} : f;
+    for (const v of sampleVectors(scope,120)) maxA=Math.max(maxA,c.angleTo(v));
     const fit = { anchor: anc, ang: Math.max(maxA, 3.8 * DEG) };
     fitCacheCountry.set(key, fit);
     return fit;
@@ -860,23 +747,21 @@ const MAX_EDGE_RAD = 8 * DEG;
   const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
   function flyTo(anchor, dist, dur = 900) {
-    // Freeze residual drag/spin before computing the destination. Otherwise the
-    // globe can keep rotating after the camera has been aimed at the old center.
     inertiaSpeed = 0;
     S.spin = false;
-    const orientation = world.quaternion.clone();
+    flights.stop();
+    // Rotate the geographic frame instead of interpolating a chord through Earth.
     tween = {
-      t0: performance.now(), dur,
-      from: camera.position.clone(),
-      to: llv(anchor.lat, anchor.lon, dist).applyQuaternion(orientation),
+      t0:performance.now(), dur, from:camera.position.clone(), to:new THREE.Vector3(0,0,dist),
+      worldFrom:world.quaternion.clone(), worldTo:localFrame(anchor.lat,anchor.lon).invert(),
     };
     S.dirty = true;
   }
 
   function flyCountry(f, m) {
     const fit = fitCountry(m, f);
-    const base = distanceForFit(fit.ang, .50);
-    flyTo(fit.anchor, THREE.MathUtils.clamp(base, 1.55, isMobile ? 4.2 : 3.95), 960);
+    const base = distanceForFit(fit.ang, .68*Math.min(1,camera.aspect));
+    flyTo(fit.anchor, THREE.MathUtils.clamp(base, 1.42, fitDistance()), 960);
   }
 
   function flyContinent(m) {
@@ -886,6 +771,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   }
 
   function resetView() {
+    flights.stop();
     S.selected = null;
     S.selectedIso = null;
     S.spin = false;
@@ -894,7 +780,7 @@ const MAX_EDGE_RAD = 8 * DEG;
       t0: performance.now(), dur: 650,
       from: camera.position.clone(), to: new THREE.Vector3(0, 0, fitDistance()),
       worldFrom: world.quaternion.clone(),
-      worldTo: new THREE.Quaternion(),
+      worldTo: homeView,
     };
     inertiaSpeed = 0;
     S.dirty = true;
@@ -922,6 +808,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     ptr.x = ((x - rect.left) / rect.width) * 2 - 1;
     ptr.y = -((y - rect.top) / rect.height) * 2 + 1;
     ray.setFromCamera(ptr, camera);
+    arcSphere.radius = landRadius();
     const hit = ray.ray.intersectSphere(arcSphere, arcTmp);
     return hit ? hit.clone().normalize() : null;
   }
@@ -941,20 +828,27 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.dirty = true;
   }
 
-  function setDistance(d) {
-    camera.position.setLength(THREE.MathUtils.clamp(d, 1.42, 6.6));
-    camera.lookAt(0, 0, 0);
+  function zoomAt(x,y,ratio,oldX=x,oldY=y) {
+    if (flights.current || !Number.isFinite(ratio)) return;
+    tween = null;
+    inertiaSpeed = 0;
+    const before = trackballVec(oldX,oldY);
+    const distance = THREE.MathUtils.clamp(1+(camera.position.z-1)*ratio,1.28,Math.max(6.6,fitDistance()));
+    camera.position.z = distance;
+    camera.updateMatrixWorld();
+    const after = trackballVec(x,y);
+    if(before && after) world.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(before,after)).normalize();
     S.dirty = true;
   }
 
-  /** Chạm màn hình -> lat/lon, bằng cách raycast vào mặt nước. */
   function surfaceLonLat(x, y) {
     ptr.x = ((x - rect.left) / rect.width) * 2 - 1;
     ptr.y = -((y - rect.top) / rect.height) * 2 + 1;
     ray.setFromCamera(ptr, camera);
-    const hit = ray.intersectObject(ocean, false)[0];
+    arcSphere.radius = landRadius();
+    const hit = ray.ray.intersectSphere(arcSphere,arcTmp);
     if (!hit) return null;
-    const local = world.worldToLocal(hit.point.clone()).normalize();
+    const local = world.worldToLocal(hit.clone()).normalize();
     return {
       lat: Math.asin(local.y) / DEG,
       lon: Math.atan2(-local.z, local.x) / DEG,
@@ -972,23 +866,28 @@ const MAX_EDGE_RAD = 8 * DEG;
   }
 
   function endPointer(e) {
-    const wasTap = tap && !dragging
+    const wasTap = e.type === 'pointerup' && tap && !dragging
       && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 11
       && performance.now() - tap.t < 450 && pointers.size === 1;
     pointers.delete(e.pointerId);
     if (wasTap) {
       const f = hitCountry(e.clientX, e.clientY);
       if (f) select(f);
-      else if (S.selected) clearSelection(true);
+      else if (S.selectedIso) clearSelection(true);
       inertiaSpeed = 0;
     }
     if (pointers.size < 2) pinch = 0;
+    if (pointers.size === 1) {
+      const remaining = pointers.values().next().value;
+      trackPrev = trackballVec(remaining.x,remaining.y);
+    }
     if (!pointers.size) { dragging = false; tap = null; trackPrev = null; }
     S.dirty = true;
   }
 
   const el = renderer.domElement;
   el.addEventListener('pointerdown', (e) => {
+    if(flights.current)return;
     el.setPointerCapture?.(e.pointerId);
     refreshRect();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1010,6 +909,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   el.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
+    const dx=e.clientX-p.x, dy=e.clientY-p.y;
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 1) {
       if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 6) dragging = true;
@@ -1021,7 +921,8 @@ const MAX_EDGE_RAD = 8 * DEG;
     } else if (pointers.size === 2) {
       const a = [...pointers.values()];
       const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
-      if (pinch > 0) setDistance(camera.position.length() * (pinch / d));
+      const x=(a[0].x+a[1].x)/2, y=(a[0].y+a[1].y)/2;
+      if(pinch>2 && d>2) zoomAt(x,y,pinch/d,x-dx/2,y-dy/2);
       pinch = d;
       dragging = true;
       trackPrev = null;
@@ -1033,7 +934,8 @@ const MAX_EDGE_RAD = 8 * DEG;
   el.addEventListener('pointercancel', endPointer, { passive: true });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
-    setDistance(camera.position.length() * (e.deltaY > 0 ? 1.09 : .91));
+    refreshRect();
+    zoomAt(e.clientX,e.clientY,Math.exp(THREE.MathUtils.clamp(e.deltaY*(e.deltaMode ? .04 : .0016),-.42,.42)));
   }, { passive: false });
 /* ============================================================================
    API CHỌN QUỐC GIA + CHIẾU
@@ -1049,7 +951,8 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.selected = f;
     S.selectedIso = m.cca3;
     applyFocus();
-    if (m.latlng?.length) startRipple(m.latlng[0], m.latlng[1]);
+    const anchor=anchorFor(m);
+    if (anchor) startRipple(anchor.lat,anchor.lon);
     flyCountry(f, m);
     onSelect?.(m, f);
   }
@@ -1068,7 +971,19 @@ const MAX_EDGE_RAD = 8 * DEG;
   function goToIso(iso3) {
     const f = db.features.find(x => metaFor(x)?.cca3 === iso3);
     if (f) { select(f); return true; }
-    return false;
+    const m=db.metaBy3.get(iso3), anchor=labelAnchor.get(iso3);
+    if (!m || !anchor) return false;
+    if (S.selectedIso===iso3) {
+      clearSelection(false);
+      resetView();
+      return true;
+    }
+    S.selected=null;
+    S.selectedIso=iso3;
+    applyFocus();
+    flyTo(anchor,1.5);
+    onSelect?.(m,null);
+    return true;
   }
 
   /**
@@ -1088,21 +1003,23 @@ const MAX_EDGE_RAD = 8 * DEG;
       case 'grid': gridGroup.visible = value; break;
       case 'scenery':
         scenery.group.visible = value;
-        flightGroup.visible = value;
-        if (!value && flight) stopFlight();
+
         break;
       case 'focus': applyFocus(); break;
       case 'relief':
         fitCacheCountry.clear();
         fitCacheContinent.clear();
-        return false; // đất dựng lại bằng mesh, cảnh vật giữ nguyên
+        if (coastWall) coastWall.visible = value && !(S.focus && S.selected);
+        landGroup.scale.setScalar(landRadius()/builtRadius);
+        if (S.selected) drawSelectedBorder(S.selected);
+        break;
     }
     S.dirty = true;
     return false;
   }
 
   function setSpace(on) {
-    sun.intensity = on ? 1.25 : .98;
+    sun.intensity = on ? .78 : .66;
     hemi.intensity = on ? .12 : .18;
     if (selectedBorder?.material?.uniforms?.uColor) {
       selectedBorder.material.uniforms.uColor.value.set(on ? 0x9fe8ff : 0xffffff);
@@ -1128,9 +1045,9 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   function cameraDistance() { return camera.position.length(); }
 
-  /** Bán kính đặt nhãn: luôn nổi trên lớp đất, nhãn được chọn nổi cao hơn. */
-  function labelRadius(selected) {
-    return landRadius() + (selected ? 0.045 : 0.030);
+  /** Bám sát mặt đất để nhãn không lệch khi phóng to. */
+  function labelRadius() {
+    return landRadius() + .002;
   }
 
   /** Vị trí đặt nhãn: ưu tiên tâm hình học (nằm thật trong nước). */
@@ -1146,75 +1063,22 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (S.paused) { prevT = now; return; }
-    if (isLowPower && now - lastRenderAt < targetFrameMs) return;
-    lastRenderAt = now;
+    if (S.paused || S.covered || !surface || renderer.getContext().isContextLost()) {
+      prevT = now; perfLast = 0;
+      return;
+    }
+    if (now - lastRenderAt < targetFrameMs - 1) return;
+    lastRenderAt = Math.max(now - targetFrameMs*.5, lastRenderAt + targetFrameMs);
 
     const frameSeconds = prevT ? Math.max(0, (now - prevT) / 1000) : 1 / 60;
     const dt = Math.min(frameSeconds * 60, 3);
     prevT = now;
 
-    if (S.scenery && scenery.group.visible) scenery.update(dt * .0167, now * .001, camera.position.length());
 
-    if (flight) {
-      flight.elapsed += frameSeconds;
-      flight.t = Math.min(1, flight.elapsed / flight.duration);
-      const direction = pathDirection(flight.a, flight.rotation, flight.angle, flight.t).normalize();
-      const tangentStep = flight.t < .998 ? .002 : -.002;
-      const tangentT = THREE.MathUtils.clamp(flight.t + tangentStep, 0, 1);
-      const next = pathDirection(flight.a, flight.rotation, flight.angle, tangentT).normalize();
-      const tangentLocal = (tangentStep > 0 ? next.sub(direction) : direction.clone().sub(next)).normalize();
-      const radialLocal = direction.clone().normalize();
-      const radial = radialLocal.clone().applyQuaternion(world.quaternion).normalize();
-      const tangent = tangentLocal.clone().applyQuaternion(world.quaternion).normalize();
-      const localPosition = direction.clone().multiplyScalar(1.035 + Math.sin(Math.PI * flight.t) * .17);
-      const position = localPosition.clone().applyQuaternion(world.quaternion);
-      aircraft.position.copy(localPosition);
-      const rightLocal = new THREE.Vector3().crossVectors(radialLocal, tangentLocal).normalize();
-      const upLocal = new THREE.Vector3().crossVectors(tangentLocal, rightLocal).normalize();
-      aircraft.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rightLocal, upLocal, tangentLocal));
-
-      // Smoothly swing into a centered chase-camera orbit, then keep the plane
-      // ahead of the camera with its nose pointing along the route.
-      const chasePosition = position.clone().addScaledVector(radial, .52).addScaledVector(tangent, -1.08);
-      flight.cameraBlend = Math.min(1, flight.cameraBlend + dt * .016667 / 1.25);
-      const blend = easeInOut(flight.cameraBlend);
-      const chaseDirection = chasePosition.clone().normalize();
-      const cameraTurn = new THREE.Quaternion().setFromUnitVectors(flight.cameraStartDirection, chaseDirection)
-        .slerp(new THREE.Quaternion(), 1 - blend);
-      const cameraDirection = flight.cameraStartDirection.clone().applyQuaternion(cameraTurn).normalize();
-      const cameraDistance = flight.cameraStartDistance + (chasePosition.length() - flight.cameraStartDistance) * blend;
-      camera.position.copy(cameraDirection.multiplyScalar(cameraDistance));
-      if (flight.cameraBlend >= 1) {
-        camera.position.lerp(chasePosition, 1 - Math.exp(-dt * .016667 * 7));
-      }
-      camera.lookAt(position.clone().addScaledVector(tangent, .14));
-
-      const endIndex = flight.t * flightPathSamples;
-      const fullPoints = Math.floor(endIndex);
-      let vertexCount = 0;
-      for (let i = 0; i <= fullPoints; i++) {
-        const point = flight.points[i];
-        const offset = vertexCount++ * 3;
-        flight.trailPositions[offset] = point.x;
-        flight.trailPositions[offset + 1] = point.y;
-        flight.trailPositions[offset + 2] = point.z;
-      }
-      if (fullPoints < flightPathSamples) {
-        const fraction = endIndex - fullPoints;
-        const point = flight.points[fullPoints].clone().lerp(flight.points[fullPoints + 1], fraction);
-        const offset = vertexCount++ * 3;
-        flight.trailPositions[offset] = point.x;
-        flight.trailPositions[offset + 1] = point.y;
-        flight.trailPositions[offset + 2] = point.z;
-      }
-      flight.trail.geometry.attributes.position.needsUpdate = true;
-      flight.trail.geometry.setDrawRange(0, vertexCount);
+    if (flights.current) {
+      const arrived = flights.update(Math.min(frameSeconds,.12));
+      if (arrived) select(arrived);
       S.dirty = true;
-      if (flight.t >= 1) {
-        flight = null;
-        aircraft.visible = false;
-      }
     } else if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);
       const eased = easeInOut(t);
@@ -1239,7 +1103,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     }
 
     for (const mat of dashMaterials) {
-      if (mat?.uniforms?.uTime) { mat.uniforms.uTime.value = now * .001; S.dirty = true; }
+      if (mat?.uniforms?.uTime) { mat.uniforms.uTime.value = now * .001; }
     }
     waterFresnel.material.uniforms.uTime.value = now * .001;
 
@@ -1255,14 +1119,14 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     /* Governor độ phân giải: hạ DPR khi khung hình chậm, nâng lại khi dư.
        Đo trung bình trên cửa sổ ~2.2s để không dao động liên tục. */
-    if (perfLast) { const d = now - perfLast; if (d < 120) { perfSum += d; perfCount++; } }
+    if (perfLast) { const d = now - perfLast; if (d < 1000) { perfSum += d; perfCount++; } }
     perfLast = now;
     if (!perfWindow) perfWindow = now;
-    if (now - perfWindow > 2200 && perfCount > 25) {
+    if (now - perfWindow > 2200 && perfCount > 5) {
       const avg = perfSum / perfCount;
       let next = curDpr;
-      if (avg > targetFrameMs * 1.2) next = Math.max(dprMin, curDpr - .10);
-      else if (avg < targetFrameMs * .85) next = Math.min(Math.min(devicePixelRatio || 1, dprMax), curDpr + .06);
+      if (avg > targetFrameMs * 1.25) next = Math.max(Math.min(.65,dprMax*.72), curDpr*(avg>targetFrameMs*2 ? .8 : .9));
+      else if (avg < targetFrameMs * 1.025) next = Math.min(dprMax,curDpr+.04);
       if (Math.abs(next - curDpr) > .025) {
         curDpr = next;
         renderer.setPixelRatio(curDpr);
@@ -1272,14 +1136,22 @@ const MAX_EDGE_RAD = 8 * DEG;
       perfSum = 0; perfCount = 0; perfWindow = now;
     }
 
+    if (S.scenery) scenery.update(now*.001,S.selectedIso,labelAnchor.get(S.selectedIso));
     renderer.render(scene, camera);
     if (onFrame) onFrame(S);
     S.dirty = false;
   }
   requestAnimationFrame(frame);
 
+  let previousHome = fitDistance();
   function resize() {
+    const home = Math.abs(camera.position.z-previousHome) < .001;
+    const ratio=curDpr/dprMax;
+    dprMax=maxRatio();
+    curDpr=ratio*dprMax;
     camera.aspect = innerWidth / innerHeight;
+    previousHome = fitDistance();
+    if (home && !tween && !flights.current) camera.position.z=previousHome;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(curDpr);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -1304,8 +1176,8 @@ const MAX_EDGE_RAD = 8 * DEG;
     state: S,
     buildLand, select, clearSelection, goToIso, flyContinent, flyCountry,
     startFlight, stopFlight, recenterFlight,
-    get flightProgress() { return flight?.t ?? null; },
-    get flightDurationSeconds() { return flight?.duration ?? null; },
+    get flightProgress() { return flights.current?.t ?? null; },
+    get flightDurationSeconds() { return flights.current?.duration ?? null; },
     setLayer, setSpace, resetView, resize, refreshRect,
     project, cameraDistance, metaFor, startRipple, fitDistance, anchorFor, labelRadius,
     get iso() { return S.selectedIso; },
