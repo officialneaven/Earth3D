@@ -20,6 +20,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Fetch web assets from Git LFS
+        run: git lfs pull --include="web/**"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -45,6 +48,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Fetch and verify Pages model files
+        run: |
+          git lfs pull --include="web/**"
+          for model in web/src/earth-cartoon.glb web/assets/models/*.glb web/assets/models/*/*.glb; do
+            test "$(head -c 4 "$model")" = "glTF" || { echo "::error::Missing GLB payload for $model"; exit 1; }
+          done
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

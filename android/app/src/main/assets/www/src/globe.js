@@ -8,6 +8,7 @@
    5. dựng đất liền theo lô (chunk) để không đứng cứng UI lúc khởi động
    ========================================================================== */
 import * as THREE from '../vendor/three.module.js';
+import { createGroundSampler } from './ground.js';
 import { createScenery } from './scenery.js';
 import { createFlight } from './flight.js';
 import { BufferGeometryUtils } from '../vendor/BufferGeometryUtils.js';
@@ -41,7 +42,7 @@ export function createGlobe({stage,onSelect}) {
   /* ---------- trạng thái dùng chung ---------- */
   const S = {
     relief: true, atmo: true, geo: true, grid: false,
-    labels: true, focus: true, water: true, spin: false, scenery: true,
+    labels: true, focus: true, inland: true, water: true, spin: false, scenery: true,
     selected: null, selectedIso: null,
     dirty: true, paused: false,
   };
@@ -86,7 +87,12 @@ export function createGlobe({stage,onSelect}) {
   world.add(waterGroup, landGroup, envGroup, overlayGroup);
 
   /* Cùng hệ tọa độ với địa hình. */
-  const scenery = createScenery({ getSurfaceRadius: () => landRadius(), lowPower: isLowPower });
+  let ground;
+  const scenery = createScenery({
+    getSurfaceRadius: () => landRadius(),
+    sampleGround: (...args) => ground(...args),
+    lowPower: isLowPower, mapLevel: isLowPower ? 2 : isMobile ? 1 : 0,
+  });
   world.add(scenery.group);
 
 /* ---------- mặt nước ---------- */
@@ -348,6 +354,31 @@ const MAX_EDGE_RAD = 8 * DEG;
   }
 
   /* ---------- dựng / xoá đất liền ---------- */
+  // Sample inland water in globe-local coordinates, directly on the land
+  // triangles. There is no second shell to float or flicker at grazing angles.
+  const waterSize = isLowPower || isMobile ? 2048 : 4096;
+  const inland = new THREE.TextureLoader().load(
+    new URL('./textures/inland-' + waterSize + '.png', import.meta.url).href,
+    () => { S.dirty = true; });
+  inland.wrapS = THREE.RepeatWrapping;
+  const inlandVisible = { value: 1 };
+  function landMaterial() {
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.inland = { value: inland };
+      shader.uniforms.inlandVisible = inlandVisible;
+      shader.vertexShader = 'varying vec3 mapPoint;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nmapPoint = position;');
+      shader.fragmentShader = 'varying vec3 mapPoint; uniform sampler2D inland; uniform float inlandVisible;\n'
+        + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 p = normalize(mapPoint);
+        vec2 uvWater = vec2(.5 + atan(-p.z, p.x) / 6.2831853, .5 + asin(clamp(p.y,-1.,1.)) / 3.14159265);
+        float coverage = texture2D(inland, uvWater).r * inlandVisible;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.014,.34,.63), smoothstep(.025,.66,coverage));`);
+    };
+    return material;
+  }
+
   let surface = null, builtRadius = 1;
   const ranges = [];
   let coastWall = null, coastLine = null, borderLine = null, selectedBorder = null;
@@ -425,7 +456,8 @@ const MAX_EDGE_RAD = 8 * DEG;
     const geometry = BufferGeometryUtils.mergeBufferGeometries(chunks);
     geometry.setAttribute('color',new THREE.Uint8BufferAttribute(new Uint8Array(offset*3),3,true));
     for (const chunk of chunks) chunk.dispose();
-    surface = new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({vertexColors:true}));
+    surface = new THREE.Mesh(geometry,landMaterial());
+    ground = createGroundSampler(geometry.attributes.position, ranges, builtRadius, f => metaFor(f)?.cca3);
     surface.renderOrder = 2;
     landGroup.add(surface);
     const obj = db.topo50.objects.countries;
@@ -474,6 +506,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   const flights = createFlight(world,camera);
   function startFlight(from,to) {
     if (!flights.start(featureAnchor(from),featureAnchor(to),to)) return false;
+    aim(zoomDistance(), 90);
     inertiaSpeed = 0;
     S.spin = false;
     tween = null;
@@ -744,24 +777,70 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   /* ---------- bay tới ---------- */
   let tween = null;
+  // Arc in the north/south vertical plane through the selected surface
+  // point. Keep the old zoom scale (equivalent overhead camera distance).
+  let viewAngle = 90;
+  const pivot = () => landRadius() + .003;
+  const zoomDistance = () => pivot() + Math.hypot(camera.position.y, camera.position.z - pivot());
+  function aim(distance, degrees) {
+    viewAngle = degrees;
+    const pitch = (90 - degrees) * DEG;
+    const r = pivot(), arm = distance - r;
+    camera.position.set(0, -arm * Math.sin(pitch), r + arm * Math.cos(pitch));
+    // Explicit rotation avoids a lookAt singularity at the two horizons.
+    // Turn the screen upright as we pass over the country. The optical
+    // axis stays on the same point while the horizon changes sides.
+    const roll = Math.PI * THREE.MathUtils.smoothstep(degrees, 90, 120);
+    camera.rotation.set(pitch, 0, roll);
+    camera.updateMatrixWorld();
+    S.dirty = true;
+  }
+
+  function finishCountryView() {
+    if (!tween || !S.selectedIso) return;
+    world.quaternion.copy(tween.worldTo);
+    aim(tween.to, tween.toAngle);
+    tween = null;
+  }
+
+  function setViewAngle(degrees) {
+    if (!S.selectedIso || flights.current || !Number.isFinite(degrees)) return;
+    const angle = THREE.MathUtils.clamp(degrees, 0, 180);
+    finishCountryView();
+    aim(zoomDistance(), angle);
+    inertiaSpeed = 0;
+    S.spin = false;
+  }
+
   const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-  function flyTo(anchor, dist, dur = 900) {
+  function flyTo(anchor, dist, dur = 900, angle = 90) {
     inertiaSpeed = 0;
     S.spin = false;
     flights.stop();
     // Rotate the geographic frame instead of interpolating a chord through Earth.
     tween = {
-      t0:performance.now(), dur, from:camera.position.clone(), to:new THREE.Vector3(0,0,dist),
+      t0:performance.now(), dur, from:zoomDistance(), to:dist, fromAngle:viewAngle, toAngle:angle,
       worldFrom:world.quaternion.clone(), worldTo:localFrame(anchor.lat,anchor.lon).invert(),
     };
     S.dirty = true;
   }
 
+  function islandDistance(anchor) {
+    const target = llv(anchor.lat, anchor.lon);
+    for (const {spec,entry} of scenery.landmarks?.props || []) {
+      if (!['island','volcano'].includes(spec.model)) continue;
+      if (target.angleTo(llv(spec.lat,spec.lon)) < 2*DEG) {
+        return 1 + entry.height * spec.scale * 4.9 / Math.min(1, camera.aspect);
+      }
+    }
+    return 1.42;
+  }
+
   function flyCountry(f, m) {
     const fit = fitCountry(m, f);
     const base = distanceForFit(fit.ang, .68*Math.min(1,camera.aspect));
-    flyTo(fit.anchor, THREE.MathUtils.clamp(base, 1.42, fitDistance()), 960);
+    flyTo(fit.anchor, THREE.MathUtils.clamp(base, islandDistance(fit.anchor), fitDistance()), 960, 45);
   }
 
   function flyContinent(m) {
@@ -778,7 +857,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     applyFocus();
     tween = {
       t0: performance.now(), dur: 650,
-      from: camera.position.clone(), to: new THREE.Vector3(0, 0, fitDistance()),
+      from: zoomDistance(), to: fitDistance(), fromAngle: viewAngle, toAngle: 90,
       worldFrom: world.quaternion.clone(),
       worldTo: homeView,
     };
@@ -830,12 +909,12 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   function zoomAt(x,y,ratio,oldX=x,oldY=y) {
     if (flights.current || !Number.isFinite(ratio)) return;
+    finishCountryView();
     tween = null;
     inertiaSpeed = 0;
     const before = trackballVec(oldX,oldY);
-    const distance = THREE.MathUtils.clamp(1+(camera.position.z-1)*ratio,1.28,Math.max(6.6,fitDistance()));
-    camera.position.z = distance;
-    camera.updateMatrixWorld();
+    const distance = THREE.MathUtils.clamp(1+(zoomDistance()-1)*ratio,S.selectedIso ? 1.24 : 1.42,Math.max(6.6,fitDistance()));
+    aim(distance, viewAngle);
     const after = trackballVec(x,y);
     if(before && after) world.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(before,after)).normalize();
     S.dirty = true;
@@ -888,6 +967,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   const el = renderer.domElement;
   el.addEventListener('pointerdown', (e) => {
     if(flights.current)return;
+    finishCountryView();
     el.setPointerCapture?.(e.pointerId);
     refreshRect();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -964,6 +1044,10 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.selectedIso = null;
     applyFocus();
     if (zoomOut && prev) flyContinent(prev);
+    else if (!flights.current) {
+      tween = null;
+      aim(Math.max(1.42, zoomDistance()), 90);
+    }
     onSelect?.(null, null);
   }
 
@@ -981,7 +1065,7 @@ const MAX_EDGE_RAD = 8 * DEG;
     S.selected=null;
     S.selectedIso=iso3;
     applyFocus();
-    flyTo(anchor,1.5);
+    flyTo(anchor,Math.max(1.5,islandDistance(anchor)),900,45);
     onSelect?.(m,null);
     return true;
   }
@@ -993,6 +1077,7 @@ const MAX_EDGE_RAD = 8 * DEG;
   function setLayer(key, value) {
     S[key] = value;
     switch (key) {
+      case 'inland': inlandVisible.value = value ? 1 : 0; break;
       case 'water':
         oceanMat.shininess = value ? 38 : 8;
         oceanMat.bumpScale = value ? .004 : 0;
@@ -1082,9 +1167,10 @@ const MAX_EDGE_RAD = 8 * DEG;
     } else if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur);
       const eased = easeInOut(t);
-      camera.position.lerpVectors(tween.from, tween.to, eased);
+      aim(THREE.MathUtils.lerp(tween.from, tween.to, eased),
+        THREE.MathUtils.lerp(tween.fromAngle, tween.toAngle, eased));
       if (tween.worldFrom && tween.worldTo) world.quaternion.slerpQuaternions(tween.worldFrom, tween.worldTo, eased);
-      camera.lookAt(0, 0, 0);
+
       if (t >= 1) tween = null;
       S.dirty = true;
     } else if (!dragging) {
@@ -1136,7 +1222,7 @@ const MAX_EDGE_RAD = 8 * DEG;
       perfSum = 0; perfCount = 0; perfWindow = now;
     }
 
-    if (S.scenery) scenery.update(now*.001,S.selectedIso,labelAnchor.get(S.selectedIso));
+    if (S.scenery) scenery.update(now*.001,S.selectedIso,labelAnchor.get(S.selectedIso),{camera,height:innerHeight});
     renderer.render(scene, camera);
     if (onFrame) onFrame(S);
     S.dirty = false;
@@ -1145,7 +1231,7 @@ const MAX_EDGE_RAD = 8 * DEG;
 
   let previousHome = fitDistance();
   function resize() {
-    const home = Math.abs(camera.position.z-previousHome) < .001;
+    const home = !S.selectedIso && Math.abs(camera.position.z-previousHome) < .001;
     const ratio=curDpr/dprMax;
     dprMax=maxRatio();
     curDpr=ratio*dprMax;
@@ -1178,8 +1264,17 @@ const MAX_EDGE_RAD = 8 * DEG;
     startFlight, stopFlight, recenterFlight,
     get flightProgress() { return flights.current?.t ?? null; },
     get flightDurationSeconds() { return flights.current?.duration ?? null; },
-    setLayer, setSpace, resetView, resize, refreshRect,
+    setLayer, setSpace, setViewAngle, resetView, resize, refreshRect,
     project, cameraDistance, metaFor, startRipple, fitDistance, anchorFor, labelRadius,
+    modelActors: () => scenery.models?.actors || [],
+    landmarks: () => scenery.landmarks?.props || [],
+    renderInfo: () => ({
+      angle: viewAngle, distance: zoomDistance(),
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    }),
     get iso() { return S.selectedIso; },
     set onFrame(fn) { onFrame = fn; },
   };

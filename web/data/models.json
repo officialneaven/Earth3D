@@ -1,0 +1,762 @@
+{
+  "version": 1,
+  "models": {
+    "fox": {
+      "id": "fox",
+      "label": "Cáo",
+      "file": "../assets/models/animals/animal_fox.glb",
+      "bytes": 652808,
+      "sha256": "5cec9ba116c587832aeb2f2a372466cbd9924e4cf220428a1cc1e0bbc86daf2f",
+      "triangles": {
+        "lod0": 7300,
+        "lod1": 2500
+      },
+      "lodMeshes": {
+        "lod0": "fox_LOD0",
+        "lod1": "fox_LOD1"
+      },
+      "height": 0.6408,
+      "length": 0.9303,
+      "footOffset": 0,
+      "forward": "+Z",
+      "up": "+Y",
+      "clips": {
+        "idle": "idle",
+        "idleAlt": "idle_alt",
+        "walk": "walk",
+        "run": "run"
+      },
+      "textures": {
+        "color": 512,
+        "orm": 512
+      },
+      "source": {
+        "name": "animal_fox.glb",
+        "author": "Vuena",
+        "url": "https://github.com/Vuena/free-low-poly-animals-cc0/tree/5193189ee05866edf554a73e01536f533e65d24b",
+        "license": "CC0-1.0",
+        "version": "5193189",
+        "path": "E:/WorkHold/.source/earth"
+      }
+    },
+    "owl": {
+      "id": "owl",
+      "label": "Cú",
+      "file": "../assets/models/animals/animal_owl.glb",
+      "bytes": 598572,
+      "sha256": "a53f652a26859bc6d8a8cd7c18218192ee2ff650dac20a113d773ad132c41c0e",
+      "triangles": {
+        "lod0": 7884,
+        "lod1": 2700
+      },
+      "lodMeshes": {
+        "lod0": "owl_LOD0",
+        "lod1": "owl_LOD1"
+      },
+      "height": 0.6356,
+      "length": 0.362,
+      "footOffset": 0,
+      "forward": "+Z",
+      "up": "+Y",
+      "clips": {
+        "idle": "idle",
+        "idleAlt": "idle_alt",
+        "fly": "fly",
+        "call": "call"
+      },
+      "textures": {
+        "color": 512,
+        "orm": 512
+      },
+      "source": {
+        "name": "animal_owl.glb",
+        "author": "Vuena",
+        "url": "https://github.com/Vuena/free-low-poly-animals-cc0/tree/5193189ee05866edf554a73e01536f533e65d24b",
+        "license": "CC0-1.0",
+        "version": "5193189",
+        "path": "E:/WorkHold/.source/earth"
+      }
+    },
+    "cat": {
+      "id": "cat",
+      "label": "Mèo",
+      "file": "../assets/models/animals/animal_cat.glb",
+      "bytes": 648852,
+      "sha256": "48de1c72897764ae52f37dc45e7f0e4ae1201fd9b93465bcc83bdb8fb01921d2",
+      "triangles": {
+        "lod0": 7188,
+        "lod1": 2452
+      },
+      "lodMeshes": {
+        "lod0": "cat_LOD0",
+        "lod1": "cat_LOD1"
+      },
+      "height": 0.5622,
+      "length": 0.5628,
+      "footOffset": 0,
+      "forward": "+Z",
+      "up": "+Y",
+      "clips": {
+        "idle": "idle",
+        "idleAlt": "idle_alt",
+        "walk": "walk",
+        "run": "run",
+        "sit": "sit",
+        "sleep": "sleep"
+      },
+      "textures": {
+        "color": 512,
+        "orm": 512
+      },
+      "source": {
+        "name": "animal_cat.glb",
+        "author": "Vuena",
+        "url": "https://github.com/Vuena/free-low-poly-animals-cc0/tree/5193189ee05866edf554a73e01536f533e65d24b",
+        "license": "CC0-1.0",
+        "version": "5193189",
+        "path": "E:/WorkHold/.source/earth"
+      }
+    },
+    "buffalo": {
+      "id": "buffalo",
+      "label": "Trâu nước",
+      "file": "../assets/models/animals/water_buffalo.glb",
+      "bytes": 2580548,
+      "sha256": "17270143e4a40bee65b4cee834a9285dd69738c1861dc3b742083c98eb2fa9bf",
+      "triangles": {
+        "lod0": 3350
+      },
+      "singleLod": true,
+      "height": 1.36,
+      "length": 2.2,
+      "footOffset": 0,
+      "forward": "+Z",
+      "up": "+Y",
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "run": "Run"
+      },
+      "source": {
+        "name": "water-buffalo-a0edf7.glb",
+        "path": "E:/WorkHold/.source/earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    },
+    "elephant": {
+      "id": "elephant",
+      "label": "Voi con",
+      "file": "../assets/models/animals/baby_elephant.glb",
+      "bytes": 2143064,
+      "sha256": "21b83f33c3bcf070decc23a96211075ba297594a1e94c65750eacc81cc7962c7",
+      "triangles": {
+        "lod0": 9006
+      },
+      "singleLod": true,
+      "height": 1.59,
+      "length": 1.9,
+      "footOffset": 0,
+      "forward": "+Z",
+      "up": "+Y",
+      "clips": {
+        "idle": "Armature|Take 001|BaseLayer"
+      },
+      "source": {
+        "name": "baby_elephant_glb.glb",
+        "path": "E:/WorkHold/.source/earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    }
+  },
+  "testActors": [
+    {
+      "id": "fox-fin",
+      "model": "fox",
+      "behavior": "patrol",
+      "iso": "FIN",
+      "lat": 64,
+      "lon": 26.4,
+      "route": [
+        [
+          64.45,
+          26.4
+        ],
+        [
+          63.55,
+          26.4
+        ]
+      ],
+      "scale": 0.03382491,
+      "reducedPhase": 1.5,
+      "clipTimeScale": {
+        "walk": 0.51,
+        "run": 0.62
+      },
+      "timeline": {
+        "idle": 2,
+        "walk": 4,
+        "turn": 1,
+        "return": 3
+      },
+      "note": "Technical test point. Not a national symbol of Finland.",
+      "pace": 1.42
+    },
+    {
+      "id": "owl-swe",
+      "model": "owl",
+      "behavior": "flight",
+      "iso": "SWE",
+      "lat": 59.8,
+      "lon": 15.3,
+      "route": [
+        [
+          60.4,
+          15.3
+        ],
+        [
+          60.2243,
+          14.4515
+        ],
+        [
+          59.8,
+          14.1
+        ],
+        [
+          59.3757,
+          14.4515
+        ],
+        [
+          59.2,
+          15.3
+        ],
+        [
+          59.3757,
+          16.1485
+        ],
+        [
+          59.8,
+          16.5
+        ],
+        [
+          60.2243,
+          16.1485
+        ]
+      ],
+      "scale": 0.03410164,
+      "reducedPhase": 1.5,
+      "clipTimeScale": {
+        "fly": 0.9
+      },
+      "timeline": {
+        "perch": 2,
+        "takeoff": 1,
+        "loop": 5,
+        "land": 1,
+        "rest": 1
+      },
+      "note": "Technical test point. Not a national symbol of Sweden.",
+      "pace": 1.28
+    },
+    {
+      "id": "cat-tur",
+      "model": "cat",
+      "behavior": "poses",
+      "iso": "TUR",
+      "lat": 39.9,
+      "lon": 32.86,
+      "route": [
+        [
+          39.45,
+          32.86
+        ],
+        [
+          39.5818,
+          33.4257
+        ],
+        [
+          39.9,
+          33.66
+        ],
+        [
+          40.2182,
+          33.4257
+        ],
+        [
+          40.35,
+          32.86
+        ],
+        [
+          40.2182,
+          32.2943
+        ],
+        [
+          39.9,
+          32.06
+        ],
+        [
+          39.5818,
+          32.2943
+        ]
+      ],
+      "scale": 0.0385539,
+      "reducedPhase": 5,
+      "clipTimeScale": {
+        "walk": 0.34,
+        "sit": 0.8
+      },
+      "timeline": {
+        "walk": 3,
+        "stop": 1,
+        "sit": 2.5,
+        "look": 3.5
+      },
+      "note": "Technical test point. Not a national symbol of Turkey.",
+      "pace": 1.36
+    },
+    {
+      "id": "buffalo-vnm",
+      "model": "buffalo",
+      "behavior": "patrol",
+      "iso": "VNM",
+      "lat": 13.63,
+      "lon": 108.25,
+      "route": [
+        [
+          14.06,
+          108.25
+        ],
+        [
+          13.2,
+          108.25
+        ]
+      ],
+      "scale": 0.0159375,
+      "reducedPhase": 1.5,
+      "clipTimeScale": {
+        "walk": 0.6,
+        "run": 0.85
+      },
+      "timeline": {
+        "idle": 2,
+        "walk": 4,
+        "turn": 1,
+        "return": 3
+      },
+      "note": "Technical placement in Vietnam; water buffalo is a regional animal, not a national symbol.",
+      "pace": 1.46
+    },
+    {
+      "id": "elephant-tha",
+      "model": "elephant",
+      "behavior": "ambient",
+      "iso": "THA",
+      "lat": 15.5,
+      "lon": 100.5,
+      "scale": 0.01363208,
+      "reducedPhase": 0,
+      "yaw": 0,
+      "clipTimeScale": {
+        "idle": 0.65
+      },
+      "note": "Baby elephant plays its single idle clip in Thailand.",
+      "rootMotion": {
+        "bone": "Hip_57",
+        "axis": 2,
+        "factor": 0.31
+      },
+      "pace": 1.3
+    }
+  ],
+  "landmarkModels": {
+    "lighthouse": {
+      "id": "lighthouse",
+      "label": "Hải đăng",
+      "file": "../assets/models/landmarks/lighthouse.glb",
+      "bytes": 244676,
+      "sha256": "0bb1ceb7924fed41122e79b2b45093aa596fd382cb44c5c166fd8ae9adc04807",
+      "triangles": 3664,
+      "height": 19.699,
+      "source": {
+        "name": "Lighthouse scene by Poly by Google - 1O6BWfUB6ta.glb",
+        "path": "E:/WorkHold/.source/earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    },
+    "island": {
+      "id": "island",
+      "label": "Đảo nhỏ",
+      "file": "../assets/models/landmarks/island.glb",
+      "bytes": 221068,
+      "sha256": "e921ac15d015706d1694849aa319e5f8a8172debfc2d8adaa4a43679b440dc70",
+      "triangles": 3100,
+      "height": 0.85,
+      "source": {
+        "name": "Simple Island by Don Carson - esKAALJfsrG.glb",
+        "path": "E:/WorkHold/.source/earth",
+        "license": "Not recorded; supplied in local source folder"
+      },
+      "skipMaterials": [
+        "mat4"
+      ]
+    },
+    "pirateShip": {
+      "id": "pirateShip",
+      "label": "Tàu hải tặc",
+      "file": "../assets/models/landmarks/pirate_ship.glb",
+      "bytes": 266424,
+      "sha256": "6566be466dd07b2cc9528ad1478a5adf641a5a56159849d1a3d13430b26cd501",
+      "triangles": 1461,
+      "height": 3.56,
+      "source": {
+        "name": "pirate-ship.glb",
+        "path": "E:/WorkHold/.source/earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    },
+    "cargo": {
+      "id": "cargo",
+      "label": "Tàu hàng",
+      "file": "../assets/models/landmarks/cargo.glb",
+      "bytes": 203056,
+      "sha256": "a6f5e74082c8dfe8d251b7d70af5c2bd8570d108b3ca2a97c3d55f38871fcb4b",
+      "height": 0.38,
+      "triangles": 1620,
+      "source": {
+        "name": "Container Ship by Alex Safayan - 3AmDGcCu6Ll.glb",
+        "path": "E:\\WorkHold\\.source\\earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    },
+    "giza": {
+      "id": "giza",
+      "label": "Kim tự tháp Giza",
+      "file": "../assets/models/landmarks/giza.glb",
+      "bytes": 104476,
+      "sha256": "e32028a973c0cc018f792509729d20c24947e4cc7c181489133efa25712437f7",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "low-poly-egyptian-pyramids.glb",
+        "url": "https://mint.gg/free-3d-models/low-poly-egyptian-pyramids",
+        "license": "CC0-1.0"
+      }
+    },
+    "eiffel": {
+      "id": "eiffel",
+      "label": "Tháp Eiffel",
+      "file": "../assets/models/landmarks/eiffel.glb",
+      "bytes": 190572,
+      "sha256": "d958baf5addcaeaad6041eff2f349af2bc152a695ca78480174981541305b144",
+      "height": 1,
+      "triangles": 4200,
+      "source": {
+        "name": "low-poly-eiffel-tower.glb",
+        "url": "https://mint.gg/free-3d-models/low-poly-eiffel-tower",
+        "license": "CC0-1.0"
+      }
+    },
+    "angkor": {
+      "id": "angkor",
+      "label": "Angkor",
+      "file": "../assets/models/landmarks/angkor.glb",
+      "bytes": 201356,
+      "sha256": "0f7955397d9c773456742e7c8da2c95be4293c65dbb67224541228b60e34fd97",
+      "height": 1,
+      "triangles": 4200,
+      "source": {
+        "name": "low-poly-angkor-wat.glb",
+        "url": "https://mint.gg/free-3d-models/low-poly-angkor-wat",
+        "license": "CC0-1.0"
+      }
+    },
+    "taj": {
+      "id": "taj",
+      "label": "Taj Mahal",
+      "file": "../assets/models/landmarks/taj.glb",
+      "bytes": 172848,
+      "sha256": "bdf3dd84b804fcf074a7102f8d2e04e96729054c1bed45ed914747ce05da68d6",
+      "height": 1,
+      "triangles": 4200,
+      "source": {
+        "name": "low-poly-taj-mahal.glb",
+        "url": "https://mint.gg/free-3d-models/low-poly-taj-mahal",
+        "license": "CC0-1.0"
+      }
+    },
+    "stonehenge": {
+      "id": "stonehenge",
+      "label": "Stonehenge",
+      "file": "../assets/models/landmarks/stonehenge.glb",
+      "bytes": 133932,
+      "sha256": "aef08896a84d9a852d79fa0d9770b0e184f5c4088cde256682dcecac9b90715e",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "stonehenge-stone-circle.glb",
+        "url": "https://mint.gg/free-3d-models/stonehenge-stone-circle",
+        "license": "CC0-1.0"
+      }
+    },
+    "chichen": {
+      "id": "chichen",
+      "label": "Chichén Itzá",
+      "file": "../assets/models/landmarks/chichen.glb",
+      "bytes": 132844,
+      "sha256": "b867a7a3945ef951fada262566cfffe08a6b745394f546667141222d8e56e657",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "chichen-itza-pyramid.glb",
+        "url": "https://mint.gg/free-3d-models/chichen-itza-pyramid",
+        "license": "CC0-1.0"
+      }
+    },
+    "greatwall": {
+      "id": "greatwall",
+      "label": "Vạn Lý Trường Thành",
+      "file": "../assets/models/landmarks/greatwall.glb",
+      "bytes": 133500,
+      "sha256": "cce82178c4e25d1dd3be9f928fe2b1c6b6fc7a481f745ac3c2861b03293a2a8e",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "great-wall-of-china-diorama.glb",
+        "url": "https://mint.gg/free-3d-models/great-wall-of-china-diorama",
+        "license": "CC0-1.0"
+      }
+    },
+    "colosseum": {
+      "id": "colosseum",
+      "label": "Đấu trường Colosseum",
+      "file": "../assets/models/landmarks/colosseum.glb",
+      "bytes": 133508,
+      "sha256": "e8c74a0e875c80b406c3cfdf267c75e0afa9a0ac275e7c5a272c9f8b5cc63b89",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "roman-colosseum.glb",
+        "url": "https://mint.gg/free-3d-models/roman-colosseum",
+        "license": "CC0-1.0"
+      }
+    },
+    "pagoda": {
+      "id": "pagoda",
+      "label": "Chùa Một Cột",
+      "file": "../assets/models/landmarks/pagoda.glb",
+      "bytes": 128588,
+      "sha256": "72bb7f631e548c97bf5aec1a260c445881ec0319250a57564dbe68d1b8670423",
+      "height": 1,
+      "triangles": 2650,
+      "source": {
+        "name": "one-pillar-pagoda.glb",
+        "url": "https://mint.gg/free-3d-models/one-pillar-pagoda",
+        "license": "CC0-1.0"
+      }
+    },
+    "volcano": {
+      "id": "volcano",
+      "label": "Đảo núi lửa",
+      "file": "../assets/models/landmarks/volcano.glb",
+      "bytes": 109788,
+      "sha256": "22d91359eefc9d6c48a706c9b83878c790af5c5eea76329258d2f119c6c2e004",
+      "height": 1,
+      "triangles": 2797,
+      "source": {
+        "name": "volcano_island_lowpoly.glb",
+        "path": "E:\\WorkHold\\.source\\earth",
+        "license": "Not recorded; supplied in local source folder"
+      }
+    }
+  },
+  "landmarks": [
+    {
+      "id": "lighthouse-nor",
+      "model": "lighthouse",
+      "iso": "NOR",
+      "lat": 58.65,
+      "lon": 5.82,
+      "scale": 0.0018,
+      "yaw": 0.4,
+      "depth": 0.0027
+    },
+    {
+      "id": "island-ocean",
+      "model": "island",
+      "lat": -4.6,
+      "lon": 55.5,
+      "ocean": true,
+      "scale": 0.20400000000000001,
+      "yaw": 0.6,
+      "depth": 0.022,
+      "width": 0.68
+    },
+    {
+      "id": "pirate-jamaica",
+      "model": "pirateShip",
+      "lat": 16.2,
+      "lon": -76.8,
+      "ocean": true,
+      "scale": 0.009,
+      "yaw": 1,
+      "depth": 0.004
+    },
+    {
+      "id": "cargo-pacific",
+      "model": "cargo",
+      "lat": 27,
+      "lon": 152,
+      "yaw": 1.4,
+      "ocean": true,
+      "depth": 0.0038,
+      "scale": 0.05
+    },
+    {
+      "id": "cargo-atlantic",
+      "model": "cargo",
+      "lat": 36,
+      "lon": -36,
+      "yaw": 1.8,
+      "ocean": true,
+      "depth": 0.0038,
+      "scale": 0.05
+    },
+    {
+      "id": "cargo-indian",
+      "model": "cargo",
+      "lat": -6,
+      "lon": 81,
+      "yaw": 1,
+      "ocean": true,
+      "depth": 0.0038,
+      "scale": 0.05
+    },
+    {
+      "id": "volcano-hawaii",
+      "model": "volcano",
+      "iso": "USA",
+      "lat": 19.55,
+      "lon": -155.5,
+      "scale": 0.1734,
+      "depth": 0.035,
+      "width": 0.42,
+      "yaw": 0.3
+    },
+    {
+      "id": "volcano-tahiti",
+      "model": "volcano",
+      "iso": "PYF",
+      "lat": -17.65,
+      "lon": -149.45,
+      "scale": 0.1734,
+      "depth": 0.035,
+      "width": 0.42,
+      "yaw": 2.9
+    },
+    {
+      "id": "pagoda-vnm",
+      "model": "pagoda",
+      "iso": "VNM",
+      "lat": 21.036,
+      "lon": 105.834,
+      "scale": 0.022,
+      "yaw": 0,
+      "depth": 0.001144,
+      "width": 1
+    },
+    {
+      "id": "giza-egy",
+      "model": "giza",
+      "iso": "EGY",
+      "lat": 29.9792,
+      "lon": 31.1342,
+      "scale": 0.025,
+      "yaw": 0,
+      "depth": 0.0038,
+      "width": 0.65
+    },
+    {
+      "id": "eiffel-fra",
+      "model": "eiffel",
+      "iso": "FRA",
+      "lat": 48.85832,
+      "lon": 2.29452,
+      "scale": 0.051,
+      "yaw": 0,
+      "depth": 0.002652,
+      "width": 1
+    },
+    {
+      "id": "angkor-khm",
+      "model": "angkor",
+      "iso": "KHM",
+      "lat": 13.438889,
+      "lon": 103.867778,
+      "scale": 0.021,
+      "yaw": 0,
+      "depth": 0.001092,
+      "width": 0.69
+    },
+    {
+      "id": "taj-ind",
+      "model": "taj",
+      "iso": "IND",
+      "lat": 27.17417,
+      "lon": 78.04222,
+      "scale": 0.039,
+      "yaw": 0,
+      "depth": 0.002028,
+      "width": 0.83
+    },
+    {
+      "id": "stonehenge-gbr",
+      "model": "stonehenge",
+      "iso": "GBR",
+      "lat": 51.178861,
+      "lon": -1.825444,
+      "scale": 0.01,
+      "yaw": 0.3,
+      "depth": 0.00052,
+      "width": 0.64
+    },
+    {
+      "id": "chichen-mex",
+      "model": "chichen",
+      "iso": "MEX",
+      "lat": 20.682739,
+      "lon": -88.568654,
+      "scale": 0.023,
+      "yaw": 0,
+      "depth": 0.001196,
+      "width": 0.67
+    },
+    {
+      "id": "greatwall-chn",
+      "model": "greatwall",
+      "iso": "CHN",
+      "lat": 40.35,
+      "lon": 116.016667,
+      "scale": 0.028,
+      "yaw": 1.2,
+      "depth": 0.001456,
+      "width": 0.73
+    },
+    {
+      "id": "colosseum-ita",
+      "model": "colosseum",
+      "iso": "ITA",
+      "lat": 41.89018,
+      "lon": 12.49231,
+      "scale": 0.016,
+      "yaw": 0.5,
+      "depth": 0.000832,
+      "width": 0.49
+    }
+  ],
+  "scaleReference": {
+    "baseTree": 0.02312,
+    "treeFactor": 1.25,
+    "animal": 0.75,
+    "mountain": 2,
+    "island": 3
+  }
+}

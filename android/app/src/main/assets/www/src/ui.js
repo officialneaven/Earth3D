@@ -610,12 +610,33 @@ export async function boot() {
   }
 
   /* ---------- thẻ quốc gia (góc trái, icon + số liệu gọn) ---------- */
+  function showAngle(value) {
+    $('viewAngle').value = value;
+    $('viewAngle').setAttribute('aria-valuetext', value + ' độ');
+    $('angleValue').value = value + '°';
+    for (const button of $('angleHelp').children) {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.angle) === value));
+    }
+  }
+  $('viewAngle').oninput = e => {
+    showAngle(e.target.valueAsNumber);
+    globe.setViewAngle(e.target.valueAsNumber);
+  };
+  $('angleHelp').onclick = e => {
+    const button = e.target.closest('[data-angle]');
+    if (!button) return;
+    const angle = Number(button.dataset.angle);
+    showAngle(angle);
+    globe.setViewAngle(angle);
+  };
+
   function renderCard(m) {
     const card = $('card');
     if (!m) {
       card.classList.remove('show');
       return;
     }
+    showAngle(45);
     $('cIcon').textContent = habitats[m.cca3]?.[3] || '';
     $('cFlag').innerHTML = flagHtml(m.cca2);
     $('cName').textContent = viCountryName(m);
@@ -941,6 +962,7 @@ export async function boot() {
 /* ---------- công tắc lớp hiển thị ---------- */
   const LAYERS = [
     ['swWater', 'water', false],
+    ['swInland', 'inland', false],
     ['swRelief', 'relief', true],
     ['swAtmo', 'atmo', false],
     ['swGeo', 'geo', false],
@@ -1000,6 +1022,23 @@ export async function boot() {
     else if (k === 'q') openGameMenu();
     else if (k === 'escape') { closePopovers(); closeResults(); $('passport').hidden=true; closeVoiceHelp(); }
   });
+
+  // Diagnostic for tools/model-check.mjs; does not drive app state.
+  window.__earthModels = () => globe.modelActors().map(a => ({
+    id: a.spec.id, model: a.spec.model, iso: a.spec.iso, clip: a.clip,
+    lod: a.lod, lodSwitches: a.lodSwitches, visible: a.visible, phase: a.phase,
+    pixels: a.pixels, position: a.anchor.position.toArray(),
+    lat: a.pose.lat, lon: a.pose.lon, u: a.pose.u, altitude: a.pose.altitude, yaw: a.pose.yaw,
+    lodVisible: a.lods?.lod0
+      ? { lod0: a.lods.lod0.visible, lod1: a.lods.lod1.visible }
+      : { lod0: a.scene.visible, lod1: false },
+  }));
+  window.__earthLandmarks = () => globe.landmarks().map(p => ({
+    id: p.spec.id, model: p.spec.model, iso: p.spec.iso || null,
+    ocean: !!p.spec.ocean, visible: p.anchor.visible,
+    position: p.anchor.position.toArray(), animated: !!p.mixer,
+  }));
+  window.__earthRender = () => globe.renderInfo();
 
   /* ---------- nút về góc nhìn đầu (Android) ---------- */
   window.__earthBack = () => {

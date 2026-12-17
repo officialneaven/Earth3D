@@ -87,7 +87,10 @@ try {
     await page.click('#countryList .countryRow[data-iso="VNM"]');
     await page.waitForSelector('#card.show');
     interaction.selectedCountry = await page.$eval('#cName', element => element.textContent);
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('countryShade')).visibility === 'hidden');
+    await page.waitForFunction(() => {
+      const shade = getComputedStyle(document.getElementById('countryShade'));
+      return shade.display === 'none' || shade.visibility === 'hidden';
+    });
     await page.click('#btnCountries');
     await page.waitForSelector('#countryDrawer.open');
     await page.click('#countryList .countryRow.active');
@@ -96,7 +99,10 @@ try {
       cardClosed: !document.getElementById('card').classList.contains('show'),
       activeCountries: document.querySelectorAll('.countryRow.active').length,
     }));
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('countryShade')).visibility === 'hidden');
+    await page.waitForFunction(() => {
+      const shade = getComputedStyle(document.getElementById('countryShade'));
+      return shade.display === 'none' || shade.visibility === 'hidden';
+    });
 
     await page.click('#btnFlights');
     await page.waitForSelector('#flightPanel:not([hidden])');
@@ -132,11 +138,14 @@ try {
     errorText: document.getElementById('errorMsg')?.textContent || '',
     canvasCount: document.querySelectorAll('#stage canvas').length,
     glbRequests: performance.getEntriesByType('resource')
-      .filter((entry) => entry.name.endsWith('/src/earth-cartoon.glb'))
+      .filter((entry) => entry.name.endsWith('/src/earth-cartoon.glb')
+        || entry.name.endsWith('/assets/models/animals/animal_fox.glb')
+        || entry.name.endsWith('/assets/models/animals/animal_owl.glb')
+        || entry.name.endsWith('/assets/models/animals/animal_cat.glb'))
       .map((entry) => ({ name: entry.name, bytes: entry.transferSize })),
   }));
 
-  if (!state.glbRequests.length) errors.push('GLB request missing from browser resource timing.');
+  if (state.glbRequests.length < 4) errors.push('Scene and animal GLB requests missing from browser resource timing.');
   if (interaction.easyGameModes?.length !== 9 || interaction.olderGameModes?.length !== 11
       || !interaction.olderGameModes.includes('touch') || !interaction.olderGameModes.includes('capital')
       || interaction.capitalGameChoices !== 3 || !interaction.touchGameStarted) {

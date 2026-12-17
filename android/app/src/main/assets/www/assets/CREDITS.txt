@@ -1,0 +1,64 @@
+Earth3D | Terrain, wildlife, landmarks and transport
+
+The following works were adapted by extracting separate meshes, reducing
+triangle counts, normalizing transforms and baking material colors.
+
+Model Information:
+* title:	Low Poly Mountain Free
+* source:	https://sketchfab.com/3d-models/low-poly-mountain-free-dabda46f9be2416c93a4b584be17786b
+* author:	Poly Craftsman (https://sketchfab.com/lowpolyartwork)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Low Poly Mountain Free" (https://sketchfab.com/3d-models/low-poly-mountain-free-dabda46f9be2416c93a4b584be17786b) by Poly Craftsman (https://sketchfab.com/lowpolyartwork) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	Low Poly Nature Pack  |  1,000+ Game Assets
+* source:	https://sketchfab.com/3d-models/low-poly-nature-pack-1000-game-assets-26f3a37829f74e4a964e35aa4a2d1195
+* author:	Mister Cheese (https://sketchfab.com/Mister-Cheese)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Low Poly Nature Pack  |  1,000+ Game Assets" (https://sketchfab.com/3d-models/low-poly-nature-pack-1000-game-assets-26f3a37829f74e4a964e35aa4a2d1195) by Mister Cheese (https://sketchfab.com/Mister-Cheese) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	World props - Stylized low poly asset pack
+* source:	https://sketchfab.com/3d-models/world-props-stylized-low-poly-asset-pack-df3363eb30e344dfbab31eea26614e91
+* author:	artikora (https://sketchfab.com/artikora978)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "World props - Stylized low poly asset pack" (https://sketchfab.com/3d-models/world-props-stylized-low-poly-asset-pack-df3363eb30e344dfbab31eea26614e91) by artikora (https://sketchfab.com/artikora978) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Mint free model library | CC0 | geometry simplified and colors baked
+https://mint.gg/free-3d-models/low-poly-egyptian-pyramids
+https://mint.gg/free-3d-models/low-poly-eiffel-tower
+https://mint.gg/free-3d-models/low-poly-angkor-wat
+https://mint.gg/free-3d-models/low-poly-taj-mahal
+https://mint.gg/free-3d-models/stonehenge-stone-circle
+https://mint.gg/free-3d-models/chichen-itza-pyramid
+https://mint.gg/free-3d-models/great-wall-of-china-diorama
+https://mint.gg/free-3d-models/roman-colosseum
+https://mint.gg/free-3d-models/one-pillar-pagoda
+https://mint.gg/free-3d-models/low-poly-jet-airliner
+
+Natural Earth | public domain | simplified inland water mask
+https://www.naturalearthdata.com/
+RESOLVE Ecoregions 2017 | © Dinerstein et al., 2017 | CC BY 4.0
+https://ecoregions.appspot.com/
+Habitat sample locations derived from ecoregion polygons.
+
+Other locally supplied packs used in this build
+Ultimate Stylized Nature Pack, Pirate kit, Space Habitat Kit, Animals,
+Volcano Island Lowpoly, Poly by Google Lighthouse, Don Carson Simple Island,
+Alex Safayan Container Ship and the animal sources listed in data/models.json.
+The supplied folders do not include license records for every file.

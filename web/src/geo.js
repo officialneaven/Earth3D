@@ -123,12 +123,26 @@ function pointInNormRing(norm, lon, lat) {
   return inside;
 }
 
-export function featureContains(f, lon, lat) {
+// A coastline or lake can pass between samples, even if all four corners
+// are inland. Conservatively reject any segment whose bounds touch the box.
+function nearBoundary(ring, x, y, dx, dy) {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j], b = ring[i];
+    if (Math.max(a[1], b[1]) < y - dy || Math.min(a[1], b[1]) > y + dy) continue;
+    if (Math.max(a[0], b[0]) >= x - dx && Math.min(a[0], b[0]) <= x + dx) return true;
+  }
+  return false;
+}
+
+export function featureContains(f, lon, lat, dx = 0, dy = 0) {
   for (const p of indexed(f)) {
     if (lat < p.south || lat > p.north) continue;
     const x = lon + 360 * Math.round((p.center - lon) / 360);
     if (x < p.west || x > p.east || !pointInNormRing(p.outer, x, lat)) continue;
-    if (!p.holes.some(h => pointInNormRing(h, x, lat))) return true;
+    if (p.holes.some(h => pointInNormRing(h, x, lat))) continue;
+    if ((dx || dy) && (nearBoundary(p.outer, x, lat, dx, dy) ||
+        p.holes.some(h => nearBoundary(h, x, lat, dx, dy)))) continue;
+    return true;
   }
   return false;
 }
