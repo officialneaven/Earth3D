@@ -121,6 +121,8 @@ try {
     interaction.flightStarted = true;
     interaction.flightCountries = await page.evaluate(() => ({ from: document.getElementById('flightFrom').value, to: document.getElementById('flightTo').value }));
     interaction.flightDurationSeconds = await page.evaluate(() => Number(document.getElementById('flightPanel').dataset.flightDurationSeconds));
+    await page.waitForFunction(() => Number(document.getElementById('flightPanel').dataset.flightProgress) > 0);
+    interaction.firstProgress = await page.evaluate(() => Number(document.getElementById('flightPanel').dataset.flightProgress));
     await new Promise(resolve => setTimeout(resolve, 500));
     interaction.flightProgress = await page.evaluate(() => Number(document.getElementById('flightPanel').dataset.flightProgress));
     await page.click('#btnFlights');
@@ -157,11 +159,15 @@ try {
   if (!interaction.selectionToggle?.cardClosed || interaction.selectionToggle.activeCountries !== 0) {
     errors.push('Toggling the selected country did not clear the quick card and selection.');
   }
+  // The BRN–KOR anchors on the mobile map are 0.5851 radians apart.
+  // flight.js budgets five seconds plus six seconds per radian.
+  const expectedDuration = 5 + 6 * 0.5851;
+  const advanced = interaction.flightProgress - interaction.firstProgress;
   if (!interaction.flightStarted || !interaction.flightStopped
       || interaction.flightCountries?.from !== 'BRN' || interaction.flightCountries?.to !== 'KOR'
-      || Math.abs(interaction.flightDurationSeconds - 20) > 0.05
-      || !(interaction.flightProgress > 0 && interaction.flightProgress < 0.1)) {
-    errors.push('The Brunei-to-South-Korea flight must animate gradually and take 20 seconds.');
+      || !(Math.abs(interaction.flightDurationSeconds - expectedDuration) < 0.05)
+      || !(advanced > 0 && advanced < 0.1 && interaction.flightProgress < 1)) {
+    errors.push('BRN–KOR should advance gradually over the distance-based flight duration (~8.51 s).');
   }
   const result = {
     status: response?.status() ?? null,
