@@ -13,7 +13,7 @@ import { createScenery } from './scenery.js';
 import { createFlight } from './flight.js';
 import { BufferGeometryUtils } from '../vendor/BufferGeometryUtils.js';
 import { simplifyTopology, localFrame, llv, polygonParts, normRing, featureContains } from './geo.js';
-import { palette, assignColors, contStart, UNKNOWN_REGION } from './palette.js';
+import { palette, assignColors, contStart, terrainStart, UNKNOWN_REGION, initPaletteFromDB } from './palette.js';
 import { db } from './data.js';
 
 const OCEAN_R = 0.9975;
@@ -414,14 +414,24 @@ const MAX_EDGE_RAD = 8 * DEG;
 
     const radius = landRadius();
 
-    /* Bảng màu theo châu lục — phải tính trước khi tạo mesh. */
+    /* Bảng màu theo địa hình — phải tính trước khi tạo mesh. */
     const geoms = db.topo50.objects.countries.geometries || [];
-    const regionOf = (i) => {
+    // Khởi tạo palette theo terrain nếu chưa
+    if (!terrainStart || terrainStart.size === 0) initPaletteFromDB();
+    const terrainOf = (i) => {
       const m = db.metaByNum.get(String(geoms[i]?.id).padStart(3, '0'));
-      if (m?.region && contStart.has(m.region)) return m.region;
-      return (m?.name?.common || '') === 'Antarctica' ? 'Antarctic' : UNKNOWN_REGION;
+      if (!m) return UNKNOWN_REGION;
+      if ((m?.name?.common || '') === 'Antarctica') return 'forest';
+      const iso = m?.cca3;
+      if (!iso) return UNKNOWN_REGION;
+      const forestRec = db.wb?.forest?.get?.(iso);
+      const v = forestRec?.v;
+      if (v == null) return 'unknown';
+      if (v >= 30) return 'forest';
+      if (v <= 10) return 'arid';
+      return 'grassland';
     };
-    const colorIdx = assignColors(db.topo50, geoms, regionOf);
+    const colorIdx = assignColors(db.topo50, geoms, terrainOf);
 
     let n = 0, offset = 0;
     const chunks = [];

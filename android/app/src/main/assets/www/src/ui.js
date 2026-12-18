@@ -9,7 +9,7 @@ import {
 import { createGlobe, prepareMap } from './globe.js';
 import { createLabels } from './labels.js';
 import { createQuiz, GAME_MODES } from './quiz.js';
-import { LEGEND_VI, contStart, palette } from './palette.js';
+import { LEGEND_VI, terrainStart, palette } from './palette.js';
 import { habitats } from './wildlife.js';
 import { staggerEntrance, hideAllPanels } from './effects.js';
 
@@ -595,15 +595,26 @@ export async function boot() {
     }
   };
 
-/* ---------- chú giải màu châu lục ---------- */
+/* ---------- chú giải màu địa hình ---------- */
   function buildLegend() {
     $('lgList').innerHTML = Object.keys(LEGEND_VI).map(reg => {
-      const base = contStart.get(reg);
+      const base = terrainStart.get(reg);
       if (base == null) return '';
-      const n = db.features.filter(f => {
-        const m = globe.metaFor(f);
-        return m?.region === reg || (reg === 'Antarctic' && m?.name?.common === 'Antarctica');
-      }).length;
+      // Count countries with this terrain type
+      const n = db.metaBy3.size && db.wb?.forest ? (() => {
+        let count = 0;
+        for (const m of db.metaBy3.values()) {
+          const iso = m?.cca3;
+          if (!iso) continue;
+          const fr = db.wb?.forest?.get?.(iso);
+          if (!fr) continue;
+          const v = fr.v;
+          if ((reg === 'forest' && v >= 30) || (reg === 'arid' && v <= 10) || (reg === 'grassland' && v > 10 && v < 30)) {
+            count++;
+          }
+        }
+        return count;
+      })() : 0;
       if (!n) return '';
       return `<div><i style="background:${palette[base+4]}"></i>${LEGEND_VI[reg]}</div>`;
     }).join('');
