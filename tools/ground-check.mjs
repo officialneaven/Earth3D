@@ -21,6 +21,11 @@ const reference = props.scaleReference;
 const tree = reference.baseTree * reference.treeFactor;
 assert(nature.length >= 2106);
 for (const a of props.testActors) {
+  if (a.ocean) {
+    const length = a.scale * props.models[a.model].length;
+    assert(Math.abs(length - (a.model === 'shark' ? .033 : .0105)) < 1e-6);
+    continue;
+  }
   assert(Math.abs(a.scale * props.models[a.model].height - tree * reference.animal) < 1e-6);
 }
 for (const row of nature) {
@@ -83,6 +88,14 @@ for (const lane of lanes) {
 console.log(lanes.length, 'ocean routes and', flights.length, 'flight routes');
 for (const a of props.landmarks) {
   assert(a.model !== 'windmill');
+  if (a.site) {
+    const [lat, lon] = a.site;
+    assert(llv(lat, lon).distanceTo(llv(a.lat, a.lon)) < .0015, a.id);
+    if (a.model === 'karst' && a.ocean) {
+      assert(a.id === 'ha-long' && !onLand(a.lat, a.lon));
+      continue;
+    }
+  }
   if (a.ocean) {
     assert(!onLand(a.lat, a.lon), a.id);
     const margin = a.model === 'cargo' ? 1.45 : 1.15;
@@ -98,33 +111,73 @@ for (const a of props.landmarks) {
   }
 }
 for (const spec of props.testActors) {
-  for (let i = 0; i <= 120; i++) {
-    const u = i / 120;
+  for (let i = 0; i <= 240; i++) {
+    const u = i / 240;
     const [start, end] = spec.route || [
       [spec.lat, spec.lon],
       [spec.lat, spec.lon],
     ];
-    const { lat, lon } =
+    const { lat, lon, yaw } =
       spec.route?.length > 2
         ? sampleClosedRoute(spec.route, u)
         : { lat: start[0] + (end[0] - start[0]) * u, lon: start[1] + (end[1] - start[1]) * u };
+    if (spec.ocean) {
+      const length = props.models[spec.model].length * spec.scale * 180 / Math.PI;
+      for (const k of [0, -.25, .25, -.55, .55]) {
+        const y = lat - length * k * Math.cos(yaw);
+        const x = lon + length * k * Math.sin(yaw) / Math.cos(lat * Math.PI / 180);
+        assert(!onLand(y, x), spec.id + ' at ' + u);
+      }
+      continue;
+    }
     assert(
       ratios(spec.iso, lat, lon).every((r) => r * F > O),
       spec.id + ' ' + u,
     );
   }
 }
-// Exercise the skinning and original animation tracks, including dives.
-const bytes = readFileSync('web/src/earth-cartoon.glb');
-const json = glb(bytes);
-json.materials = json.materials.map(() => ({}));
-delete json.images;
-delete json.textures;
-json.buffers[0].uri =
-  'data:application/octet-stream;base64,' + bytes.subarray(28 + bytes.readUInt32LE(12)).toString('base64');
-const { scene, animations } = await new Promise((ok, fail) =>
-  new GLTFLoader().parse(JSON.stringify(json), '', ok, fail),
-);
+// Decode actual animation tracks without requiring a browser image decoder.
+function loadRig(path) {
+  const bytes = readFileSync(path);
+  const json = glb(bytes);
+  json.materials = json.materials.map(() => ({}));
+  delete json.images;
+  delete json.textures;
+  json.buffers[0].uri =
+    'data:application/octet-stream;base64,' + bytes.subarray(28 + bytes.readUInt32LE(12)).toString('base64');
+  return new Promise((ok, fail) => new GLTFLoader().parse(JSON.stringify(json), '', ok, fail));
+}
+
+const species = new Set(props.testActors.filter(a => ['swim','roam'].includes(a.behavior)).map(a => a.model));
+assert.equal(species.size, 6);
+for (const id of species) {
+  const entry = props.models[id];
+  const { scene, animations } = await loadRig('web/data/' + entry.file);
+  const mixer = new T.AnimationMixer(scene);
+  function sample(time) {
+    mixer.setTime(time);
+    scene.updateMatrixWorld(true);
+    const points = [];
+    scene.traverse(m => {
+      if (!m.isSkinnedMesh) return;
+      for (let i = 0; i < m.geometry.attributes.position.count; i += 7) {
+        points.push(m.boneTransform(i, new T.Vector3()).applyMatrix4(m.matrixWorld));
+      }
+    });
+    assert(points.length > 0 && points.every(p => Number.isFinite(p.lengthSq())), id);
+    return points;
+  }
+  for (const clip of animations) {
+    mixer.clipAction(clip).play();
+    const start = sample(0);
+    const moving = sample(clip.duration * .37);
+    assert(start.some((v,i) => v.distanceTo(moving[i]) > .001 * entry.height), id + ' frozen ' + clip.name);
+    mixer.stopAllAction();
+  }
+}
+
+// Exercise the original whale tracks, including dives.
+const { scene, animations } = await loadRig('web/src/earth-cartoon.glb');
 const mixer = new T.AnimationMixer(scene);
 for (const clip of animations) mixer.clipAction(clip).play();
 const v = new T.Vector3();

@@ -91,8 +91,27 @@ function normalizeTemplate(gltf, entry) {
   return { root: wrapper, clips: gltf.animations || [] };
 }
 
-export function createLandmarks(host, { getSurfaceRadius, sampleGround } = {}) {
+export function createLandmarks(host, { getSurfaceRadius, sampleGround, lowPower } = {}) {
   const props = [];
+  const flow = { value: 0 };
+  // Only the blue water vertices receive moving highlights. All waterfalls
+  // share the same shader and clock, including when motion is reduced.
+  function animateFalls(root) {
+    root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      mesh.material.onBeforeCompile = shader => {
+        shader.uniforms.flow = flow;
+        shader.vertexShader = 'uniform float flow;\n' + shader.vertexShader.replace(
+          '#include <color_vertex>',
+          `#include <color_vertex>
+          if (color.b - color.r > 0.13) {
+            float ripple = sin(34.0 * position.y + 6.0 * flow + position.x * 11.0);
+            vColor.rgb = mix(vColor.rgb * vec3(.45,.84,.99), vec3(.88,1.,1.), .32 + .30 * ripple);
+          }`,
+        );
+      };
+    });
+  }
   let lastT = null;
   const worldPos = new THREE.Vector3();
   const toCamera = new THREE.Vector3();
@@ -133,7 +152,9 @@ export function createLandmarks(host, { getSurfaceRadius, sampleGround } = {}) {
         if (!templates.has(spec.model)) {
           const url = new URL(entry.file, MODELS_URL).href;
           const gltf = await new GLTFLoader().loadAsync(url);
-          templates.set(spec.model, normalizeTemplate(gltf, entry));
+          const template = normalizeTemplate(gltf, entry);
+          if (spec.model === 'falls') animateFalls(template.root);
+          templates.set(spec.model, template);
         }
         const template = templates.get(spec.model);
         const content = template.root.clone(true);
@@ -170,13 +191,16 @@ export function createLandmarks(host, { getSurfaceRadius, sampleGround } = {}) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const dt = lastT == null || reduced ? 0 : Math.min(0.05, Math.max(0, t - lastT));
     lastT = t;
+    flow.value += dt;
+    const focal = view?.camera ? view.height / (2 * Math.tan(view.camera.fov * Math.PI / 360)) : 0;
     for (const prop of props) {
       if (!prop.spec.ocean) prop.anchor.position.setLength(getSurfaceRadius() * prop.ratio - prop.spec.depth);
       if (view?.camera) {
         prop.anchor.getWorldPosition(worldPos);
         normal.copy(worldPos).normalize();
         toCamera.copy(view.camera.position).sub(worldPos);
-        prop.anchor.visible = normal.dot(toCamera) > -0.02;
+        const show = !prop.spec.site || prop.spec.scale * focal > (lowPower ? 6 : 2) * toCamera.length();
+        prop.anchor.visible = show && normal.dot(toCamera) > -0.02;
       }
       if (prop.mixer && prop.anchor.visible) prop.mixer.update(dt);
     }

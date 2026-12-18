@@ -83,6 +83,24 @@ export function catPose(phase) {
   return { u: 0, clip: 'idleAlt', yawOffset: 0.5 * Math.sin(((p - 6.5) / 3.5) * TAU) };
 }
 
+// One continuous track with a rest at the start, a walk and a faster return.
+export function regionalPose(spec, phase) {
+  if (spec.ocean) {
+    const f = wrap(phase, spec.period) / spec.period;
+    const wave = Math.sin(TAU * f);
+    const speed = spec.model === 'shark' ? .36 : .16;
+    return {
+      u: f + speed * wave / TAU,
+      clip: spec.model === 'shark' && Math.cos(TAU * f) > .5 ? 'fast' : 'idle',
+      altitude: .0015 * wave,
+    };
+  }
+  const t = wrap(phase, 16);
+  if (t < 4) return { u: 0, clip: spec.model === 'wolf' ? 'idle' : 'graze' };
+  if (t < 12) return { u: (t - 4) / 16, clip: 'walk' };
+  return { u: .5 + (t - 12) / 8, clip: 'run' };
+}
+
 function setClip(actor, name, fade = 0.2) {
   if (actor.clip === name) return;
   const next = actor.actions[name];
@@ -102,7 +120,7 @@ function disposeActor(actor) {
   actor.anchor.removeFromParent();
 }
 
-export function createModelActors(host, features, { sampleGround }) {
+export function createModelActors(host, features, { sampleGround, lowPower }) {
   const library = createModelLibrary();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const actors = [];
@@ -111,6 +129,7 @@ export function createModelActors(host, features, { sampleGround }) {
   const worldPos = new T.Vector3();
   const toCamera = new T.Vector3();
   const normal = new T.Vector3();
+  const frustum = new T.Frustum(), projection = new T.Matrix4(), bounds = new T.Sphere();
 
   // Sample a small set of actual sole vertices after the skeleton has been
   // posed. Bind-pose bounds are wrong for the imported walking elephant.
@@ -235,11 +254,11 @@ export function createModelActors(host, features, { sampleGround }) {
     for (const spec of manifest.testActors || []) {
       try {
         const feature = features.get(spec.iso);
-        if (!feature || !featureContains(feature, spec.lon, spec.lat)) {
-          throw new Error('placement is outside ' + spec.iso);
-        }
-        for (const [lat, lon] of spec.route || []) {
-          if (!featureContains(feature, lon, lat)) throw new Error('route point outside ' + spec.iso);
+        for (const [lat, lon] of [[spec.lat, spec.lon], ...(spec.route || [])]) {
+          const valid = spec.ocean
+            ? ![...features.values()].some(f => featureContains(f, lon, lat))
+            : feature && featureContains(feature, lon, lat);
+          if (!valid) throw new Error('invalid habitat for ' + spec.id);
         }
         const loaded = await library.load(spec.model);
         actors.push(buildActor(spec, loaded.entry, loaded));
@@ -256,20 +275,26 @@ export function createModelActors(host, features, { sampleGround }) {
   function update(t, radius, view) {
     const dt = lastT == null || reduced.matches ? 0 : Math.min(0.05, Math.max(0, t - lastT));
     lastT = t;
+    view.camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(
+      view.camera.projectionMatrix, view.camera.matrixWorldInverse));
+    const focal = view.height / (2 * Math.tan(view.camera.fov * Math.PI / 360));
     for (const actor of actors) {
       const { spec, entry } = actor;
       const pace = spec.pace || 1;
-      const phase = reduced.matches ? (spec.reducedPhase ?? 1.5) : t * pace;
+      const phase = reduced.matches ? (spec.reducedPhase ?? 1.5) : t * pace + (spec.phaseOffset || 0);
       actor.phase = phase;
 
       let pose;
-      if (spec.behavior === 'ambient') pose = { u: 0, altitude: 0, yaw: 0, clip: 'idle' };
+      const regional = spec.behavior === 'roam' || spec.behavior === 'swim';
+      if (regional) pose = regionalPose(spec, phase);
+      else if (spec.behavior === 'ambient') pose = { u: 0, altitude: 0, yaw: 0, clip: 'idle' };
       else if (spec.behavior === 'flight') pose = owlPose(phase);
       else if (spec.behavior === 'poses') pose = catPose(phase);
       else pose = patrolPose(phase);
 
       let lat, lon, yaw;
-      if (spec.behavior === 'flight' || spec.behavior === 'poses') {
+      if (regional || spec.behavior === 'flight' || spec.behavior === 'poses') {
         const onRoute = sampleClosedRoute(spec.route, pose.u);
         lat = onRoute.lat;
         lon = onRoute.lon;
@@ -287,13 +312,14 @@ export function createModelActors(host, features, { sampleGround }) {
       actor.pose.altitude = altitude;
       actor.pose.yaw = yaw;
 
-      const ratio = sampleGround(spec.iso, lat, lon, plane);
+      const ratio = spec.ocean ? 1 : sampleGround(spec.iso, lat, lon, plane);
       if (!ratio) {
         actor.visible = actor.scene.visible = false;
         continue;
       }
       normal.copy(llv(lat, lon));
-      actor.anchor.position.copy(normal).multiplyScalar(radius * ratio + altitude);
+      const surface = spec.ocean ? .9975 : radius * ratio;
+      actor.anchor.position.copy(normal).multiplyScalar(surface + altitude);
       actor.anchor.quaternion.copy(localFrame(lat, lon));
       actor.anchor.scale.setScalar(spec.scale);
       actor.heading.rotation.z = yaw + (spec.yaw || 0);
@@ -302,14 +328,17 @@ export function createModelActors(host, features, { sampleGround }) {
       actor.anchor.getWorldPosition(worldPos);
       const normalWorld = normal.copy(worldPos).normalize();
       toCamera.copy(view.camera.position).sub(worldPos);
-      const visible = normalWorld.dot(toCamera) > -0.015;
+      bounds.center.copy(worldPos);
+      bounds.radius = spec.scale * Math.max(entry.height, entry.length || 0);
+      const distance = Math.max(.1, toCamera.length());
+      // Skip skinning subpixel details at globe scale. Use body length for fish.
+      const detailed = !regional || bounds.radius * focal / distance >= (lowPower ? 9 : 4);
+      const visible = detailed && normalWorld.dot(toCamera) > -0.015 && frustum.intersectsSphere(bounds);
       actor.visible = visible;
       actor.scene.visible = visible;
       if (!visible) continue;
 
-      const distance = view.camera.position.distanceTo(worldPos);
-      const halfFov = Math.tan((view.camera.fov * Math.PI) / 360);
-      const pixels = (entry.height * spec.scale * view.height) / (2 * Math.max(0.1, distance) * halfFov);
+      const pixels = entry.height * spec.scale * focal / distance;
       actor.pixels = pixels;
       if (!actor.singleLod) {
         const lod = lodForPixelSize(pixels, actor.lod);
@@ -323,7 +352,7 @@ export function createModelActors(host, features, { sampleGround }) {
       setClip(actor, pose.clip);
       actor.mixer.update(dt * pace);
       // Airborne wing strokes must not pull the owl back to the ground.
-      if (altitude < FLIGHT_ALTITUDE) {
+      if (!spec.ocean && altitude < FLIGHT_ALTITUDE) {
         const airborne = altitude / FLIGHT_ALTITUDE;
         groundActor(actor, radius * ratio, altitude);
         if (airborne) actor.anchor.position.setLength(

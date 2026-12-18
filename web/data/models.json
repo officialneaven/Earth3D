@@ -166,6 +166,151 @@
         "path": "E:/WorkHold/.source/earth",
         "license": "Not recorded; supplied in local source folder"
       }
+    },
+    "alpaca": {
+      "id": "alpaca",
+      "label": "Alpaca",
+      "file": "../assets/models/animals/alpaca.glb",
+      "bytes": 437288,
+      "sha256": "fabfedd8e864f66e39251b174ae7f95e434a1951e61ed1f921990a1d2b56cf13",
+      "triangles": {
+        "lod0": 2060
+      },
+      "source": {
+        "name": "Animated Animal Pack-glb/Alpaca.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 5.397588,
+      "length": 4.299389,
+      "singleLod": true,
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "run": "Gallop",
+        "graze": "Eating"
+      },
+      "forward": "+Z",
+      "up": "+Y"
+    },
+    "horse": {
+      "id": "horse",
+      "label": "Ngựa",
+      "file": "../assets/models/animals/horse.glb",
+      "bytes": 449968,
+      "sha256": "d48868392015b3a2e994b2c233807f52735c6e32e0c9e3fef6a28a1a037d400a",
+      "triangles": {
+        "lod0": 2182
+      },
+      "source": {
+        "name": "Animated Animal Pack-glb/Horse.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 4.823946,
+      "length": 5.676114,
+      "singleLod": true,
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "run": "Gallop",
+        "graze": "Eating"
+      },
+      "forward": "+Z",
+      "up": "+Y"
+    },
+    "deer": {
+      "id": "deer",
+      "label": "Hươu",
+      "file": "../assets/models/animals/deer.glb",
+      "bytes": 418420,
+      "sha256": "73e2b35f4d89df66f97188c1695111f2e742b03dff97d3cc0d62079e87083b3f",
+      "triangles": {
+        "lod0": 2096
+      },
+      "source": {
+        "name": "Animated Animal Pack-glb/Deer.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 4.274085,
+      "length": 4.397311,
+      "singleLod": true,
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "run": "Gallop",
+        "graze": "Eating"
+      },
+      "forward": "+Z",
+      "up": "+Y"
+    },
+    "wolf": {
+      "id": "wolf",
+      "label": "Sói",
+      "file": "../assets/models/animals/wolf.glb",
+      "bytes": 390152,
+      "sha256": "c7f9dc1e98dda1c2ee33241a93edfd606ee65507408e33e0a277149a0894d8a3",
+      "triangles": {
+        "lod0": 1962
+      },
+      "source": {
+        "name": "Animated Animal Pack-glb/Wolf.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 2.681012,
+      "length": 5.553088,
+      "singleLod": true,
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "run": "Gallop",
+        "graze": "Eating"
+      },
+      "forward": "+Z",
+      "up": "+Y"
+    },
+    "clownfish": {
+      "id": "clownfish",
+      "label": "Cá hề",
+      "file": "../assets/models/animals/clownfish.glb",
+      "bytes": 94376,
+      "sha256": "196344646fae1dc74020f3b1136dd315def4d2ab227441076c5effdf4924af29",
+      "triangles": {
+        "lod0": 686
+      },
+      "source": {
+        "name": "Animals.undefined-glb/Fish.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 4.063376,
+      "length": 7.877126,
+      "singleLod": true,
+      "clips": {
+        "idle": "Armature|Swim"
+      },
+      "forward": "+Z",
+      "up": "+Y"
+    },
+    "shark": {
+      "id": "shark",
+      "label": "Cá mập",
+      "file": "../assets/models/animals/shark.glb",
+      "bytes": 514420,
+      "sha256": "13dd85f9ba519475d18234376047ca44d75c6d9321609e2e864a4ebcd35bcefa",
+      "triangles": {
+        "lod0": 6604
+      },
+      "source": {
+        "name": "Pirate kit-glb/Shark.glb",
+        "license": "Supplied GLB, no license metadata embedded"
+      },
+      "height": 2.013343,
+      "length": 5.633852,
+      "singleLod": true,
+      "clips": {
+        "idle": "Swim",
+        "fast": "Swim_Fast"
+      },
+      "forward": "+Z",
+      "up": "+Y"
     }
   },
   "testActors": [
@@ -365,6 +510,631 @@
         "factor": 0.31
       },
       "pace": 1.3
+    },
+    {
+      "id": "alpaca-per",
+      "model": "alpaca",
+      "iso": "PER",
+      "lat": -14.24,
+      "lon": -70.62,
+      "route": [
+        [
+          -14.24,
+          -69.917825
+        ],
+        [
+          -13.957157,
+          -70.123487
+        ],
+        [
+          -13.84,
+          -70.62
+        ],
+        [
+          -13.957157,
+          -71.116513
+        ],
+        [
+          -14.24,
+          -71.322175
+        ],
+        [
+          -14.522843,
+          -71.116513
+        ],
+        [
+          -14.64,
+          -70.62
+        ],
+        [
+          -14.522843,
+          -70.123487
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.004015683,
+      "phaseOffset": 0,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "alpaca-bol",
+      "model": "alpaca",
+      "iso": "BOL",
+      "lat": -18.26,
+      "lon": -67.89,
+      "route": [
+        [
+          -18.26,
+          -67.359275
+        ],
+        [
+          -18.066536,
+          -67.514721
+        ],
+        [
+          -17.9864,
+          -67.89
+        ],
+        [
+          -18.066536,
+          -68.265279
+        ],
+        [
+          -18.26,
+          -68.420725
+        ],
+        [
+          -18.453464,
+          -68.265279
+        ],
+        [
+          -18.5336,
+          -67.89
+        ],
+        [
+          -18.453464,
+          -67.514721
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.004015683,
+      "phaseOffset": 2.37,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "horse-mng",
+      "model": "horse",
+      "iso": "MNG",
+      "lat": 47.26,
+      "lon": 106.1,
+      "route": [
+        [
+          47.26,
+          108.38387
+        ],
+        [
+          47.811543,
+          107.71494
+        ],
+        [
+          48.04,
+          106.1
+        ],
+        [
+          47.811543,
+          104.48506
+        ],
+        [
+          47.26,
+          103.81613
+        ],
+        [
+          46.708457,
+          104.48506
+        ],
+        [
+          46.48,
+          106.1
+        ],
+        [
+          46.708457,
+          107.71494
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.00449321,
+      "phaseOffset": 4.74,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "deer-usa",
+      "model": "deer",
+      "iso": "USA",
+      "lat": 45.07,
+      "lon": -109.3,
+      "route": [
+        [
+          45.07,
+          -108.338574
+        ],
+        [
+          45.355105,
+          -108.620169
+        ],
+        [
+          45.4732,
+          -109.3
+        ],
+        [
+          45.355105,
+          -109.979831
+        ],
+        [
+          45.07,
+          -110.261426
+        ],
+        [
+          44.784895,
+          -109.979831
+        ],
+        [
+          44.6668,
+          -109.3
+        ],
+        [
+          44.784895,
+          -108.620169
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.005071261,
+      "phaseOffset": 7.11,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "deer-pol",
+      "model": "deer",
+      "iso": "POL",
+      "lat": 51.85,
+      "lon": 19.95,
+      "route": [
+        [
+          51.85,
+          20.995777
+        ],
+        [
+          52.104558,
+          20.689476
+        ],
+        [
+          52.21,
+          19.95
+        ],
+        [
+          52.104558,
+          19.210524
+        ],
+        [
+          51.85,
+          18.904223
+        ],
+        [
+          51.595442,
+          19.210524
+        ],
+        [
+          51.49,
+          19.95
+        ],
+        [
+          51.595442,
+          20.689476
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.005071261,
+      "phaseOffset": 9.48,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "wolf-can",
+      "model": "wolf",
+      "iso": "CAN",
+      "lat": 57.02,
+      "lon": -113.17,
+      "route": [
+        [
+          57.02,
+          -111.81002
+        ],
+        [
+          57.309914,
+          -112.208349
+        ],
+        [
+          57.43,
+          -113.17
+        ],
+        [
+          57.309914,
+          -114.131651
+        ],
+        [
+          57.02,
+          -114.52998
+        ],
+        [
+          56.730086,
+          -114.131651
+        ],
+        [
+          56.61,
+          -113.17
+        ],
+        [
+          56.730086,
+          -112.208349
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.008084634,
+      "phaseOffset": 11.85,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "wolf-rus",
+      "model": "wolf",
+      "iso": "RUS",
+      "lat": 58.92,
+      "lon": 88.79,
+      "route": [
+        [
+          58.92,
+          91.308623
+        ],
+        [
+          59.473665,
+          90.570936
+        ],
+        [
+          59.703,
+          88.79
+        ],
+        [
+          59.473665,
+          87.009064
+        ],
+        [
+          58.92,
+          86.271377
+        ],
+        [
+          58.366335,
+          87.009064
+        ],
+        [
+          58.137,
+          88.79
+        ],
+        [
+          58.366335,
+          90.570936
+        ]
+      ],
+      "behavior": "roam",
+      "reducedPhase": 1.5,
+      "scale": 0.008084634,
+      "phaseOffset": 14.22,
+      "clipTimeScale": {
+        "walk": 0.84,
+        "run": 0.75
+      }
+    },
+    {
+      "id": "clownfish-7",
+      "model": "clownfish",
+      "iso": null,
+      "lat": 12.05,
+      "lon": 110.12,
+      "route": [
+        [
+          12.05,
+          110.46766
+        ],
+        [
+          12.18435,
+          110.365833
+        ],
+        [
+          12.24,
+          110.12
+        ],
+        [
+          12.18435,
+          109.874167
+        ],
+        [
+          12.05,
+          109.77234
+        ],
+        [
+          11.91565,
+          109.874167
+        ],
+        [
+          11.86,
+          110.12
+        ],
+        [
+          11.91565,
+          110.365833
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.001332973,
+      "phaseOffset": 16.59,
+      "ocean": true,
+      "period": 6
+    },
+    {
+      "id": "clownfish-8",
+      "model": "clownfish",
+      "iso": null,
+      "lat": -16.95,
+      "lon": 146.67,
+      "route": [
+        [
+          -16.95,
+          147.025441
+        ],
+        [
+          -16.794437,
+          146.921334
+        ],
+        [
+          -16.73,
+          146.67
+        ],
+        [
+          -16.794437,
+          146.418666
+        ],
+        [
+          -16.95,
+          146.314559
+        ],
+        [
+          -17.105563,
+          146.418666
+        ],
+        [
+          -17.17,
+          146.67
+        ],
+        [
+          -17.105563,
+          146.921334
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.001332973,
+      "phaseOffset": 18.96,
+      "ocean": true,
+      "period": 6
+    },
+    {
+      "id": "clownfish-9",
+      "model": "clownfish",
+      "iso": null,
+      "lat": 5.75,
+      "lon": 97.19,
+      "route": [
+        [
+          5.75,
+          97.521669
+        ],
+        [
+          5.898492,
+          97.424525
+        ],
+        [
+          5.96,
+          97.19
+        ],
+        [
+          5.898492,
+          96.955475
+        ],
+        [
+          5.75,
+          96.858331
+        ],
+        [
+          5.601508,
+          96.955475
+        ],
+        [
+          5.54,
+          97.19
+        ],
+        [
+          5.601508,
+          97.424525
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.001332973,
+      "phaseOffset": 21.33,
+      "ocean": true,
+      "period": 6
+    },
+    {
+      "id": "shark-10",
+      "model": "shark",
+      "iso": null,
+      "lat": 15.23,
+      "lon": 114.7,
+      "route": [
+        [
+          15.23,
+          117.342818
+        ],
+        [
+          16.205807,
+          116.568755
+        ],
+        [
+          16.61,
+          114.7
+        ],
+        [
+          16.205807,
+          112.831245
+        ],
+        [
+          15.23,
+          112.057182
+        ],
+        [
+          14.254193,
+          112.831245
+        ],
+        [
+          13.85,
+          114.7
+        ],
+        [
+          14.254193,
+          116.568755
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.005857449,
+      "phaseOffset": 23.7,
+      "ocean": true,
+      "period": 15
+    },
+    {
+      "id": "shark-11",
+      "model": "shark",
+      "iso": null,
+      "lat": -22.6,
+      "lon": 157,
+      "route": [
+        [
+          -22.6,
+          160.520325
+        ],
+        [
+          -21.291852,
+          159.489246
+        ],
+        [
+          -20.75,
+          157
+        ],
+        [
+          -21.291852,
+          154.510754
+        ],
+        [
+          -22.6,
+          153.479675
+        ],
+        [
+          -23.908148,
+          154.510754
+        ],
+        [
+          -24.45,
+          157
+        ],
+        [
+          -23.908148,
+          159.489246
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.005857449,
+      "phaseOffset": 26.07,
+      "ocean": true,
+      "period": 15
+    },
+    {
+      "id": "shark-12",
+      "model": "shark",
+      "iso": null,
+      "lat": -28.3,
+      "lon": 44.7,
+      "route": [
+        [
+          -28.3,
+          48.334392
+        ],
+        [
+          -27.097918,
+          47.269903
+        ],
+        [
+          -26.6,
+          44.7
+        ],
+        [
+          -27.097918,
+          42.130097
+        ],
+        [
+          -28.3,
+          41.065608
+        ],
+        [
+          -29.502082,
+          42.130097
+        ],
+        [
+          -30,
+          44.7
+        ],
+        [
+          -29.502082,
+          47.269903
+        ]
+      ],
+      "behavior": "swim",
+      "reducedPhase": 1.5,
+      "scale": 0.005857449,
+      "phaseOffset": 28.44,
+      "ocean": true,
+      "period": 15
     }
   ],
   "landmarkModels": {
@@ -566,6 +1336,65 @@
         "path": "E:\\WorkHold\\.source\\earth",
         "license": "Not recorded; supplied in local source folder"
       }
+    },
+    "rice": {
+      "id": "rice",
+      "label": "Ruộng bậc thang",
+      "file": "../assets/models/landmarks/rice.glb",
+      "bytes": 44648,
+      "sha256": "dd50bdafb04ddb1823f8da2c481e61421861911e22ef049069c6fa0d3af484d7",
+      "triangles": 2748,
+      "source": {
+        "name": "small-town-planet-cc0-assets-compat/models/terraced_rice_fields.glb",
+        "license": "CC0-1.0"
+      },
+      "height": 1,
+      "radius": 1.5588
+    },
+    "tea": {
+      "id": "tea",
+      "label": "Đồi chè",
+      "file": "../assets/models/landmarks/tea.glb",
+      "bytes": 34092,
+      "sha256": "2d8aa9327f056b8f66f98dadfb1223c841dbeffc13e0dc658f1461239464e56c",
+      "triangles": 2424,
+      "source": {
+        "name": "small-town-planet-cc0-assets-compat/models/tea_field.glb",
+        "license": "CC0-1.0"
+      },
+      "height": 1,
+      "radius": 1.56782
+    },
+    "falls": {
+      "id": "falls",
+      "label": "Thác nước",
+      "file": "../assets/models/landmarks/falls.glb",
+      "bytes": 74956,
+      "sha256": "6de704933c8591aa142b7f8caed72e6c21620a5a6969ec47d8e1f69b01e21835",
+      "triangles": 3216,
+      "source": {
+        "name": "small-town-planet-cc0-assets-compat/models/waterfall.glb",
+        "license": "CC0-1.0"
+      },
+      "height": 1,
+      "radius": 0.67769
+    },
+    "karst": {
+      "id": "karst",
+      "label": "Núi đá vôi",
+      "file": "../assets/models/landmarks/karst.glb",
+      "bytes": 15596,
+      "sha256": "badf2f22ef92babeb49e0a091a9cff9cf7f4c0ccba4e6d531ccc9d6bce8225f9",
+      "triangles": 396,
+      "source": {
+        "name": "free_modular_cliffs.glb",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "author": "SimplePolygon (https://sketchfab.com/SimplePolygon)",
+        "url": "https://sketchfab.com/3d-models/free-modular-cliffs-954738987a9443a99bc5a0e4825dce04",
+        "changes": "Selected, grouped, scaled and recoloured for Earth3D"
+      },
+      "height": 1,
+      "radius": 0.66639
     }
   },
   "landmarks": [
@@ -658,10 +1487,10 @@
       "iso": "VNM",
       "lat": 21.036,
       "lon": 105.834,
-      "scale": 0.022,
+      "scale": 0.018,
       "yaw": 0,
-      "depth": 0.001144,
-      "width": 1
+      "depth": 0.000936,
+      "width": 0.84
     },
     {
       "id": "giza-egy",
@@ -750,6 +1579,172 @@
       "yaw": 0.5,
       "depth": 0.000832,
       "width": 0.49
+    },
+    {
+      "id": "mu-cang-chai",
+      "model": "rice",
+      "iso": "VNM",
+      "lat": 21.851,
+      "lon": 104.09,
+      "site": [
+        21.851,
+        104.09
+      ],
+      "scale": 0.0088,
+      "width": 0.83,
+      "yaw": 3.36,
+      "depth": 0.000836
+    },
+    {
+      "id": "moc-chau",
+      "model": "tea",
+      "iso": "VNM",
+      "lat": 20.86,
+      "lon": 104.64,
+      "site": [
+        20.86,
+        104.64
+      ],
+      "scale": 0.0077,
+      "width": 0.78,
+      "yaw": 2.88,
+      "depth": 0.000732
+    },
+    {
+      "id": "ban-gioc",
+      "model": "falls",
+      "iso": "VNM",
+      "lat": 22.819178,
+      "lon": 106.704475,
+      "site": [
+        22.85543,
+        106.72282
+      ],
+      "scale": 0.014,
+      "width": 0.99,
+      "yaw": 3.38,
+      "depth": 0.00091
+    },
+    {
+      "id": "trang-an",
+      "model": "karst",
+      "iso": "VNM",
+      "lat": 20.256667,
+      "lon": 105.896389,
+      "site": [
+        20.256667,
+        105.896389
+      ],
+      "scale": 0.014,
+      "width": 0.67,
+      "yaw": -0.42,
+      "depth": 0.00133
+    },
+    {
+      "id": "ha-long",
+      "model": "karst",
+      "iso": "VNM",
+      "lat": 20.832778,
+      "lon": 107.161111,
+      "site": [
+        20.832778,
+        107.161111
+      ],
+      "scale": 0.016,
+      "width": 0.78,
+      "yaw": 0.3,
+      "depth": 0.00152,
+      "ocean": true
+    },
+    {
+      "id": "victoria",
+      "model": "falls",
+      "iso": "ZWE",
+      "lat": -17.939031,
+      "lon": 25.848283,
+      "site": [
+        -17.92453,
+        25.85539
+      ],
+      "scale": 0.022,
+      "width": 1.4,
+      "yaw": 3.52,
+      "depth": 0.00143
+    },
+    {
+      "id": "iguazu",
+      "model": "falls",
+      "iso": "BRA",
+      "lat": -25.621282,
+      "lon": -54.443157,
+      "site": [
+        -25.695,
+        -54.436
+      ],
+      "scale": 0.022,
+      "width": 1.6,
+      "yaw": 2.83,
+      "depth": 0.00143
+    },
+    {
+      "id": "yuanyang",
+      "model": "rice",
+      "iso": "CHN",
+      "lat": 23.09,
+      "lon": 102.75,
+      "site": [
+        23.09,
+        102.75
+      ],
+      "scale": 0.01,
+      "width": 0.85,
+      "yaw": 2.95,
+      "depth": 0.00095
+    },
+    {
+      "id": "banaue",
+      "model": "rice",
+      "iso": "PHL",
+      "lat": 16.92,
+      "lon": 121.06,
+      "site": [
+        16.92,
+        121.06
+      ],
+      "scale": 0.009,
+      "width": 0.72,
+      "yaw": 3.52,
+      "depth": 0.000855
+    },
+    {
+      "id": "munnar",
+      "model": "tea",
+      "iso": "IND",
+      "lat": 10.09,
+      "lon": 77.06,
+      "site": [
+        10.09,
+        77.06
+      ],
+      "scale": 0.009,
+      "width": 0.85,
+      "yaw": 3.35,
+      "depth": 0.000855
+    },
+    {
+      "id": "guilin",
+      "model": "karst",
+      "iso": "CHN",
+      "lat": 25.27,
+      "lon": 110.29,
+      "site": [
+        25.27,
+        110.29
+      ],
+      "scale": 0.023,
+      "width": 1,
+      "yaw": 0.6,
+      "depth": 0.002185
     }
   ],
   "scaleReference": {

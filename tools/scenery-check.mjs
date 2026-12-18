@@ -10,7 +10,7 @@ import { palette } from '../web/src/palette.js';
 import { habitats } from '../web/src/wildlife.js';
 import { createFlight } from '../web/src/flight.js';
 import {
-  patrolPose, owlPose, catPose, sampleClosedRoute, lodForPixelSize,
+  regionalPose, patrolPose, owlPose, catPose, sampleClosedRoute, lodForPixelSize,
   PATROL_PERIOD, OWL_PERIOD, CAT_PERIOD, FLIGHT_ALTITUDE,
 } from '../web/src/model-actors.js';
 
@@ -119,7 +119,8 @@ for (const lon of [0.1, 32, 179.999, 180, -151]) {
 }
 // --- Stage 1 and 2: three animal GLBs, LOD choice, clips and routes ---
 const manifest = JSON.parse(readFileSync('web/data/models.json', 'utf8'));
-const jointCounts = { fox: 19, owl: 13, cat: 19, buffalo: 26, elephant: 60 };
+const jointCounts = { fox: 19, owl: 13, cat: 19, buffalo: 26, elephant: 60,
+  alpaca: 46, horse: 50, wolf: 51, deer: 46, clownfish: 6, shark: 20 };
 const mapLayers = [features];
 for (const tolerance of [0.018, 0.035]) {
   const reduced = new Map();
@@ -139,7 +140,7 @@ for (const [id, entry] of Object.entries(manifest.models)) {
   assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
   const jsonLength = bytes.readUInt32LE(12);
   const json = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
-  assert.equal(json.images?.length || 0, entry.singleLod ? Number(id === 'elephant') : 2);
+  assert.equal(json.images?.length || 0, entry.singleLod ? Number(id === 'elephant' || id === 'shark') : 2);
   for (const image of json.images || []) {
     assert(!image.uri && image.bufferView != null, 'embedded texture');
     const view = json.bufferViews[image.bufferView];
@@ -167,13 +168,26 @@ for (const [id, entry] of Object.entries(manifest.models)) {
   }
   assert.equal(json.skins[0].joints.length, jointCounts[id]);
 }
-assert.equal(manifest.testActors.length, 5);
+assert.equal(manifest.testActors.length, 18);
 assert.deepEqual(new Set(manifest.testActors.map((spec) => spec.model)), new Set(Object.keys(jointCounts)));
 for (const spec of manifest.testActors) {
   const entry = manifest.models[spec.model];
   const full = features.get(spec.iso);
-  assert(entry && full, spec.id);
-  const closed = spec.behavior === 'flight' || spec.behavior === 'poses';
+  assert(entry && (spec.ocean || full), spec.id);
+  const regional = ['roam', 'swim'].includes(spec.behavior);
+  if (regional) {
+    const period = spec.period || 16;
+    const clips = new Set();
+    for (let i = 0; i < 160; i++) {
+      const pose = regionalPose(spec, period * i / 160);
+      assert(pose.u >= 0 && pose.u < 1);
+      assert(entry.clips[pose.clip], spec.id);
+      clips.add(pose.clip);
+    }
+    assert.equal(clips.size, spec.ocean ? Object.keys(entry.clips).length : 3);
+    assert.deepEqual(regionalPose(spec, 0), regionalPose(spec, period));
+  }
+  const closed = regional || spec.behavior === 'flight' || spec.behavior === 'poses';
   const samples = [];
   if (closed) {
     for (let i = 0; i <= 120; i++) samples.push(sampleClosedRoute(spec.route, i / 120));
@@ -191,6 +205,7 @@ for (const spec of manifest.testActors) {
   for (const { lat, lon } of [{ lat: spec.lat, lon: spec.lon }, ...(spec.route || []).map(([lat, lon]) => ({ lat, lon })), ...samples]) {
     for (const map of mapLayers) {
       assert(
+        spec.ocean ? ![...map.values()].some(f => featureContains(f, lon, lat)) :
         featureContains(map.get(spec.iso), lon, lat, 0.4 / Math.cos((lat * Math.PI) / 180), 0.4),
         spec.id + ' outside ' + spec.iso + ' with margin at ' + lat.toFixed(3) + ',' + lon.toFixed(3),
       );
