@@ -9,7 +9,9 @@ let manifestPromise = null;
 
 export function loadModelManifest() {
   if (!manifestPromise) {
-    manifestPromise = fetch(MODELS_URL, { cache: 'force-cache' })
+    // Revalidate once per page load so returning visitors see new placements.
+    // Concurrent loaders still share this promise and unchanged GLBs stay cached.
+    manifestPromise = fetch(MODELS_URL, { cache: 'no-cache' })
       .then((res) => {
         if (!res.ok) throw new Error('models.json HTTP ' + res.status);
         return res.json();
